@@ -30,6 +30,22 @@ class JuegosService {
   Stream<Partida?> watchPartida(String coupleId, String id) =>
       _col(coupleId).doc(id).snapshots().map(Partida.fromDoc);
 
+  /// Las preguntas que ya salieron en el mazo actual de [juego]. El
+  /// historial es de la pareja: sale de las partidas guardadas.
+  Future<Set<int>> usadasEnCiclo(String coupleId, Juego juego) async {
+    final q = await _col(coupleId).where('juego', isEqualTo: juego.id).get();
+    final partidas = [for (final d in q.docs) ?Partida.fromDoc(d)]
+      ..sort((a, b) {
+        final fa = a.creadaEn ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final fb = b.creadaEn ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final porFecha = fa.compareTo(fb);
+        return porFecha != 0 ? porFecha : a.id.compareTo(b.id);
+      });
+    return Juegos.usadasDelCiclo([
+      for (final p in partidas) p.preguntas,
+    ], juego.totalPreguntas);
+  }
+
   /// Empieza una partida con las respuestas de [uid] y le avisa a la
   /// pareja. Devuelve su id.
   Future<String> empezar(

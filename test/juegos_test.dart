@@ -49,7 +49,58 @@ void main() {
     test('las adivinanzas tienen entre 2 y 4 opciones', () {
       for (final a in Juegos.adivinanzas) {
         expect(a.opciones.length, inInclusiveRange(2, 4), reason: a.tema);
+        expect(
+          a.opciones.toSet().length,
+          a.opciones.length,
+          reason: 'opciones repetidas en ${a.tema}',
+        );
       }
+    });
+
+    test('las preguntas nuevas van al final y no cambian las viejas', () {
+      expect(Juegos.probables.length, greaterThanOrEqualTo(75));
+      expect(Juegos.adivinanzas.length, greaterThanOrEqualTo(60));
+      expect(Juegos.probables[0], 'se duerma a mitad de una película');
+      expect(Juegos.probables[44], 'guarde los envoltorios de los regalos');
+      expect(Juegos.adivinanzas[0].tema, 'Un domingo libre ideal');
+      expect(Juegos.adivinanzas[29].tema, 'Si pudiera vivir en otra época');
+      expect(Juegos.probables.toSet().length, Juegos.probables.length);
+      expect(
+        Juegos.adivinanzas.map((a) => a.tema).toSet().length,
+        Juegos.adivinanzas.length,
+      );
+    });
+
+    test('el mazo no repite hasta agotarse y luego vuelve a empezar', () {
+      const total = 10;
+      expect(
+        Juegos.usadasDelCiclo([
+          [0, 1, 2, 3, 4],
+          [5, 6, 7],
+        ], total),
+        {0, 1, 2, 3, 4, 5, 6, 7},
+      );
+      expect(
+        Juegos.usadasDelCiclo([
+          [0, 1, 2, 3, 4],
+          [5, 6, 7, 8, 9],
+        ], total),
+        isEmpty,
+      );
+      expect(
+        Juegos.usadasDelCiclo([
+          [0, 1, 2, 3, 4],
+          [5, 6, 7, 8, 9],
+          [0, 1, 2, 3, 4],
+        ], total),
+        {0, 1, 2, 3, 4},
+      );
+      expect(
+        Juegos.usadasDelCiclo([
+          [0, Juegos.propia, -3, total],
+        ], total),
+        {0},
+      );
     });
 
     test('turnos, coincidencias y resultados nuevos', () {

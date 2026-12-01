@@ -133,6 +133,24 @@ class Juegos {
     return [...nuevas, ...viejas].take(n).toList();
   }
 
+  /// Las preguntas del mazo actual, a partir de las preguntas que salieron
+  /// en orden (cada vez que se completa el mazo, se empieza otro).
+  static Set<int> usadasDelCiclo(
+    Iterable<List<int>> partidasEnOrden,
+    int total,
+  ) {
+    final usadas = <int>{};
+    for (final preguntas in partidasEnOrden) {
+      for (final n in preguntas) {
+        if (n < 0 || n >= total) continue;
+        if (usadas.length >= total) usadas.clear();
+        usadas.add(n);
+      }
+    }
+    if (usadas.length >= total) usadas.clear();
+    return usadas;
+  }
+
   /// Para agregar preguntas, súmalas AL FINAL de la lista: las partidas
   /// guardan el número de cada pregunta.
   static const probables = <String>[
@@ -181,6 +199,36 @@ class Juegos {
     'se ofrezca a cargar todas las bolsas',
     'se ponga a hablar con cualquiera en una fila',
     'guarde los envoltorios de los regalos',
+    'guarde la última galleta para el otro',
+    'hable con las plantas como si fueran personas',
+    'se quede viendo la lluvia sin decir nada',
+    'se ría diez minutos después del chiste',
+    'pida probar de todo lo que pides',
+    'prepare café o té para los dos sin preguntar',
+    'se lleve el celular al baño y se quede media hora',
+    'se ponga a ordenar cuando está nervioso',
+    'tenga una taza favorita y no deje que nadie la use',
+    'se aprenda la letra de una canción sin querer',
+    'le ponga nombre a todos los objetos de la casa',
+    'se quede dormido abrazando la almohada',
+    'pida comida a domicilio un domingo lluvioso',
+    'empiece a limpiar una sola cosa y termine con toda la casa',
+    'se quede mirando al gatito sin hacer nada más',
+    'quiera ver fotos antiguas de los dos',
+    'se ría de un video de gatitos hasta llorar',
+    'diga "ya casi llegamos" cuando falta media hora',
+    'le lleve un vaso de agua al otro sin que se lo pida',
+    'se ponga a cantar mientras cocina',
+    'se coma las palomitas antes de que empiece la película',
+    'se asuste con su propio reflejo',
+    'se ponga a ver videos de casas que nunca va a comprar',
+    'se ría cuando alguien se cae en la película',
+    'quiera un abrazo antes de dormir',
+    'se quede viendo al otro con carita de enamorado',
+    'se emocione más comprando útiles que usándolos',
+    'tenga una canción pegada todo el día',
+    'se quede con las ganas de pedir más postre',
+    'se ofrezca a elegir la película y luego se duerma',
   ];
 
   static const adivinanzas = <Adivinanza>[
@@ -353,6 +401,186 @@ class Juegos {
       'En el futuro',
       'Me quedo en esta',
       'En un mundo de fantasía',
+    ]),
+    Adivinanza('Lo que siempre se me antoja', [
+      'Un postre',
+      'Una siesta',
+      'Un abrazo largo',
+      'Una tarde de películas',
+    ]),
+    Adivinanza('Si tuviéramos una mascota más, sería', [
+      'Otro gatito',
+      'Un perrito',
+      'Un conejo',
+      'Un dragón de juguete',
+    ]),
+    Adivinanza('Lo que más me gusta de nuestra casa', [
+      'La cama',
+      'La cocina',
+      'El rincón de los gatitos',
+      'La puerta para salir juntos',
+    ]),
+    Adivinanza('Cuando no puedo dormir, hago', [
+      'Veo videos',
+      'Leo',
+      'Te escribo',
+      'Me quedo pensando',
+    ]),
+    Adivinanza('Mi lugar feliz es', [
+      'Mi cama',
+      'Un café tranquilo',
+      'El mar',
+      'Donde estés tú',
+    ]),
+    Adivinanza('Lo que siempre se me olvida', [
+      'Las llaves',
+      'El celular',
+      'Los nombres',
+      'Comprar algo',
+    ]),
+    Adivinanza('Lo que hago cuando estoy aburrido', [
+      'Veo videos',
+      'Como algo',
+      'Te escribo',
+      'Ordeno algo',
+    ]),
+    Adivinanza('Si cocináramos juntos, yo sería el que', [
+      'Pica',
+      'Prueba',
+      'Ordena',
+      'Se quema',
+    ]),
+    Adivinanza('Mi talento escondido es', [
+      'Cantar',
+      'Bailar',
+      'Cocinar',
+      'Hacer reír',
+    ]),
+    Adivinanza('El desayuno que más me gusta', [
+      'Algo dulce',
+      'Algo salado',
+      'Café y nada más',
+      'Desayunar contigo',
+    ]),
+    Adivinanza('Lo que más me gusta de una cita', [
+      'La comida',
+      'La conversación',
+      'Caminar juntos',
+      'El postre',
+    ]),
+    Adivinanza('Lo que más me gusta de ti', [
+      'Tu risa',
+      'Tu forma de cuidarme',
+      'Tu paciencia',
+      'Tu carita cuando duermes',
+    ]),
+    Adivinanza('Mi canción para cantar a gritos', [
+      'Una de fiesta',
+      'Una romántica',
+      'Una triste',
+      'Una que no me sé',
+    ]),
+    Adivinanza('Lo que me pondría si fuera a una fiesta', [
+      'Algo cómodo',
+      'Algo elegante',
+      'Algo brillante',
+      'Lo primero que encuentre',
+    ]),
+    Adivinanza('El olor que más me gusta', [
+      'Café',
+      'Lluvia',
+      'Comida recién hecha',
+      'Tu perfume',
+    ]),
+    Adivinanza('Lo que más me gusta de tu risa', [
+      'Que se contagia',
+      'Que suena fuerte',
+      'Que te brillan los ojos',
+      'Que me hace reír',
+    ]),
+    Adivinanza('Lo que más me cuesta hacer en la mañana', [
+      'Levantarme',
+      'Desayunar',
+      'Hablar',
+      'Elegir qué ponerme',
+    ]),
+    Adivinanza('Cuando tengo hambre y no sé qué comer', [
+      'Pido algo',
+      'Cocino lo primero',
+      'Como fruta',
+      'Te pregunto a ti',
+    ]),
+    Adivinanza('El nombre que le pondría a otro gatito', [
+      'Mochi',
+      'Panqué',
+      'Nube',
+      'Capuchino',
+    ]),
+    Adivinanza('Lo que más me gusta de los gatitos', [
+      'Sus maullidos',
+      'Sus siestas',
+      'Sus travesuras',
+      'Sus ojitos',
+    ]),
+    Adivinanza('Si fuera una fruta, sería', [
+      'Fresa',
+      'Mango',
+      'Sandía',
+      'Limón',
+    ]),
+    Adivinanza('La app que más abro', [
+      'Mensajes',
+      'Videos',
+      'Redes sociales',
+      'La de nosotros',
+    ]),
+    Adivinanza('Lo que siempre llevo en mi bolso o bolsillo', [
+      'Celular',
+      'Llaves',
+      'Pañuelos',
+      'Algo de comer',
+    ]),
+    Adivinanza('La primera cosa que noté de ti', [
+      'Tu sonrisa',
+      'Tu voz',
+      'Tu forma de ser',
+      'Tu estilo',
+    ]),
+    Adivinanza('Lo que más me gusta de viajar contigo', [
+      'Probar comida',
+      'Ver lugares nuevos',
+      'Las fotos',
+      'Perdernos juntos',
+    ]),
+    Adivinanza('Si tuviéramos una casa más grande, tendríamos', [
+      'Más gatitos',
+      'Un cuarto de juegos',
+      'Un jardín',
+      'Un cuarto para invitados',
+    ]),
+    Adivinanza('Lo que más me gusta de una película', [
+      'La historia',
+      'Los personajes',
+      'La música',
+      'La comida del cine',
+    ]),
+    Adivinanza('Lo que hago cuando estoy nervioso', [
+      'Camino',
+      'Como',
+      'Hablo mucho',
+      'Me quedo callado',
+    ]),
+    Adivinanza('Lo que me gustaría aprender contigo', [
+      'Bailar',
+      'Cocinar',
+      'Un idioma',
+      'Tocar un instrumento',
+    ]),
+    Adivinanza('Lo que más me gustaría encontrar en la nevera', [
+      'Postre',
+      'Comida rica',
+      'Fruta',
+      'Nada',
     ]),
   ];
 }

@@ -39,6 +39,7 @@ class JuegosScreen extends StatefulWidget {
 class _JuegosScreenState extends State<JuegosScreen> {
   late final _partidas = JuegosService.instance.watch(widget.couple.id);
   int? _quedan;
+  bool _empezando = false;
 
   /// Cuántas partidas ya cobró (si cambia, se vuelve a contar cuántas
   /// quedan con premio hoy).
@@ -70,12 +71,25 @@ class _JuegosScreenState extends State<JuegosScreen> {
     _contar();
   }
 
-  void _empezar(Juego juego, List<Partida> recientes) {
+  Future<void> _empezar(Juego juego, List<Partida> recientes) async {
+    if (_empezando) return;
+    setState(() => _empezando = true);
     final usadas = {
       for (final p in recientes)
         if (p.juego == juego) ...p.preguntas,
     };
-    _ir(
+    try {
+      usadas
+        ..clear()
+        ..addAll(
+          await JuegosService.instance.usadasEnCiclo(widget.couple.id, juego),
+        );
+    } catch (_) {
+      // Sin conexión: usa las partidas recientes como respaldo.
+    }
+    if (!mounted) return;
+    setState(() => _empezando = false);
+    await _ir(
       ArmarPartidaScreen(
         me: widget.me,
         couple: widget.couple,
@@ -137,6 +151,7 @@ class _JuegosScreenState extends State<JuegosScreen> {
             gatitos: Gatito.dePareja(widget.me, widget.partner),
             partidas: partidas,
             quedan: _quedan,
+            cargando: _empezando,
             onEmpezar: (j) => _empezar(j, partidas),
             onAbrir: _abrir,
           );
@@ -157,6 +172,7 @@ class JuegosVista extends StatelessWidget {
     required this.onEmpezar,
     required this.onAbrir,
     this.quedan,
+    this.cargando = false,
   });
 
   final String uid;
@@ -168,6 +184,9 @@ class JuegosVista extends StatelessWidget {
 
   /// Partidas con pescaditos que le quedan hoy (null si no se sabe).
   final int? quedan;
+
+  /// Está buscando las preguntas usadas antes de abrir una partida.
+  final bool cargando;
   final void Function(Juego) onEmpezar;
   final void Function(Partida) onAbrir;
 
@@ -191,6 +210,10 @@ class JuegosVista extends StatelessWidget {
           style: const TextStyle(color: AppTheme.gris, fontSize: 14.5),
         ),
         const SizedBox(height: 12),
+        if (cargando) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 12),
+        ],
         _PartidasDeHoy(quedan: quedan),
         for (final p in pendientes) ...[
           const SizedBox(height: 12),
