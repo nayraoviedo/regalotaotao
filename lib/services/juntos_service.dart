@@ -229,6 +229,7 @@ class JuntosService {
       'progreso': <String, int>{},
       'estado': 'jugando',
       'creadaEn': FieldValue.serverTimestamp(),
+      'version': Telefono.versionActual,
     });
     NotifyService.instance.send(NotifyKind.telefono, coupleId, ref.id);
     return ref.id;
@@ -303,6 +304,19 @@ class JuntosService {
     await b.commit();
     NotifyService.instance.send(NotifyKind.telefono, coupleId, t.id);
   }
+
+  /// Vota por el paso más loco de una cadena. Cada persona tiene una clave
+  /// propia por cadena, así que puede cambiar su voto pero no votar dos veces.
+  Future<void> corazonTelefono(
+    String coupleId,
+    String telefonoId,
+    String uid,
+    String cadena,
+    int paso,
+  ) =>
+      _tel(coupleId)
+          .doc(telefonoId)
+          .update({'corazones.${Telefono.claveCorazon(uid, cadena)}': paso});
 
   Future<int> cobrarTelefono(String coupleId, String uid, String id) =>
       PescaditosService.instance.ganarJuntos(

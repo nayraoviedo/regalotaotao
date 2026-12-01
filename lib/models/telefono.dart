@@ -4,17 +4,17 @@ import 'dibujo.dart';
 
 /// "Teléfono descompuesto" para dos (tipo Gartic Phone).
 ///
-/// Cada uno tiene su cadena:
-///   0. escribe una frase (secreta) y
-///   1. la dibuja;
-///   2. la pareja ve solo el dibujo y escribe qué cree que es;
-///   3. tú dibujas lo que tu pareja escribió;
-///   4. tu pareja vuelve a adivinar.
-/// Al final se revelan las dos cadenas: ¿cuánto cambió la frase?
+/// Versión nueva (4 pasos por cadena):
+///   0. escribes tu frase;
+///   1. tu pareja la dibuja;
+///   2. tú describes el dibujo de memoria;
+///   3. tu pareja dibuja tu descripción.
 ///
-/// Cada uno juega 4 turnos (T0: pasos 0 y 1 de su cadena; T1: paso 2 de la
-/// otra; T2: paso 3 de la suya; T3: paso 4 de la otra). Para jugar el turno
-/// t hace falta que la pareja ya haya hecho los anteriores.
+/// Las versiones viejas conservan sus 5 pasos:
+///   0. frase, 1. dibujo, 2. descripción, 3. dibujo, 4. descripción.
+///
+/// Cada uno juega 4 turnos. En la versión nueva el turno es el paso.
+/// Para jugar el turno t hace falta que la pareja ya haya hecho los anteriores.
 ///
 /// `couples/{id}/telefonos/{id}`                la partida (progreso de cada uno)
 /// `couples/{id}/telefonos/{id}/pasos/{uid}_{n}` cada frase o dibujo
@@ -28,9 +28,17 @@ class Telefono {
     this.creadaEn,
     this.favorita = false,
     this.mensajes = const [],
+    this.version = 1,
+    this.corazones = const {},
   });
 
   static const turnos = 4;
+  static const versionActual = 2;
+  static const pasosNuevos = 4;
+  static const pasosViejos = 5;
+  static const segundosParaVerDibujo = 6;
+  static const segundosParaDibujar = 20;
+  static const segundosParaDescribir = 20;
 
   /// Chat de la partida.
   static const maxMensajes = 150;
@@ -62,6 +70,14 @@ class Telefono {
   /// El chat de la partida (para hablar mientras juegan).
   final List<Mensaje> mensajes;
 
+  /// 1 = cadena vieja de 5 pasos; 2 = cadena nueva de 4 pasos.
+  final int version;
+
+  /// uid_cadena → paso votado como el más loco.
+  final Map<String, int> corazones;
+
+  int get pasos => pasosDe(version);
+
   int hechos(String uid) => progreso[uid] ?? 0;
 
   /// Puede jugar su siguiente turno (la pareja ya hizo lo que hace falta).
@@ -74,13 +90,38 @@ class Telefono {
 
   bool puedeCobrar(String uid) => terminada && !cobros.containsKey(uid);
 
+  static int pasosDe(int version) =>
+      version >= versionActual ? pasosNuevos : pasosViejos;
+
   /// El turno de cada paso de la cadena.
-  static int turnoDe(int paso) => const [0, 0, 1, 2, 3][paso];
+  static int turnoDe(int paso, [int version = 1]) {
+    if (version >= versionActual) return paso;
+    return const [0, 0, 1, 2, 3][paso];
+  }
 
   /// Si el paso lo hace quien es dueño de la cadena.
-  static bool delDueno(int paso) => paso != 2 && paso != 4;
+  static bool delDueno(int paso, [int version = 1]) {
+    if (version >= versionActual) return paso == 0 || paso == 2;
+    return paso != 2 && paso != 4;
+  }
 
   static String idPaso(String cadena, int paso) => '${cadena}_$paso';
+
+  static String claveCorazon(String uid, String cadena) => '${uid}_$cadena';
+
+  int? corazon(String uid, String cadena) =>
+      corazones[claveCorazon(uid, cadena)];
+
+  static String textoConPalabra(String texto, String palabra) {
+    var t = texto.trim();
+    if (t.isEmpty) return palabra;
+    if (t.toLowerCase().contains(palabra.toLowerCase())) return t;
+    final espacio = maxFrase - palabra.length - 1;
+    if (espacio > 0 && t.length > espacio) {
+      t = t.substring(0, espacio).trimRight();
+    }
+    return '$t $palabra'.trim();
+  }
 
   static Telefono? fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data();
@@ -103,6 +144,11 @@ class Telefono {
         for (final x in (m['mensajes'] as List?) ?? const [])
           ?Mensaje.fromMap(x),
       ]..sort((a, b) => a.en.compareTo(b.en)),
+      version: (m['version'] as num?)?.toInt() ?? 1,
+      corazones: {
+        for (final e in ((m['corazones'] as Map?) ?? const {}).entries)
+          if (e.value is num) '${e.key}': (e.value as num).toInt(),
+      },
     );
   }
 
@@ -139,6 +185,91 @@ class Telefono {
     'Un tiburón con miedo al agua',
     'Una pizza en vacaciones',
   ];
+
+  /// Frases para las partidas nuevas. El banco viejo [ideas] no se toca.
+  static const frases = <String>[
+    'Un gato que aprende a bailar tango',
+    'Dos jirafas tomando chocolate',
+    'Un pingüino que vende paraguas',
+    'Una nube con zapatos de payaso',
+    'Un dragón que tiene miedo a las velas',
+    'La luna comiendo palomitas',
+    'Un perro que conduce una moto',
+    'Una vaca con gafas de sol',
+    'Un pulpo que toca la batería',
+    'Un dinosaurio usando patines',
+    'Una silla que quiere ser astronauta',
+    'Un ratón boxeador con guantes rosas',
+    'Una tortuga que corre maratones',
+    'Un robot que aprende a cocinar',
+    'Un fantasma que trabaja de mesero',
+    'Una abeja con sombrero de copa',
+    'Un león peinándose la melena',
+    'Un cangrejo que juega tenis',
+    'Una serpiente que usa bufanda',
+    'Un koala que vende helados',
+    'Un caballo que pinta paisajes',
+    'Una ballena en un ascensor',
+    'Un zorro que arregla relojes',
+    'Dos tortugas jugando ajedrez',
+    'Un gato que lee el periódico',
+    'Una rana que da clases de yoga',
+    'Un oso que toca el violín',
+    'Un conejo que hace magia con zanahorias',
+    'Una jirafa usando una escalera',
+    'Un tiburón con ruedas',
+    'Un búho que vende lentes',
+    'Una araña que teje suéteres',
+    'Un camello en una bicicleta',
+    'Una foca que canta ópera',
+    'Un pingüino que esquía',
+    'Una mariquita con paraguas',
+    'Un tigre que toma siesta',
+    'Un panda que hace malabares',
+    'Una estrella que pide deseos',
+    'Un caracol que gana una carrera',
+    'Un pato que usa monociclo',
+    'Una oveja con cabello de colores',
+    'Un elefante que salta cuerda',
+    'Un gato que maneja un taxi',
+    'Una mariposa con mochila',
+  ];
+
+  /// Palabras simples para el paso de describir.
+  static const palabras = <String>[
+    'pizza',
+    'gato',
+    'nube',
+    'bicicleta',
+    'castillo',
+    'helado',
+    'dragón',
+    'playa',
+    'robot',
+    'sandía',
+    'tren',
+    'estrella',
+    'zapato',
+    'pulpo',
+    'montaña',
+    'pastel',
+    'globo',
+    'tortuga',
+    'ventana',
+    'sombrero',
+    'jirafa',
+    'reloj',
+    'flor',
+    'barco',
+    'ratón',
+    'luna',
+    'paraguas',
+    'queso',
+    'fuego',
+    'guitarra',
+    'silla',
+    'mariposa',
+  ];
 }
 
 /// Un paso de una cadena: una frase o un dibujo.
@@ -148,6 +279,7 @@ class PasoTelefono {
     required this.paso,
     required this.por,
     this.texto,
+    this.palabra,
     this.trazos = const [],
   });
 
@@ -155,6 +287,9 @@ class PasoTelefono {
   final int paso;
   final String por;
   final String? texto;
+
+  /// Palabra obligatoria del paso de describir (solo versión nueva).
+  final String? palabra;
   final List<Trazo> trazos;
 
   bool get esDibujo => paso == 1 || paso == 3;
@@ -164,6 +299,7 @@ class PasoTelefono {
     'n': paso,
     'por': por,
     'texto': ?texto,
+    'palabra': ?palabra,
     if (esDibujo)
       'trazos': [
         for (final t in trazos) {'p': t.puntos, 'c': t.color, 'g': t.grosor},
@@ -179,6 +315,7 @@ class PasoTelefono {
       paso: (m['n'] as num?)?.toInt() ?? 0,
       por: m['por'] as String? ?? '',
       texto: m['texto'] as String?,
+      palabra: m['palabra'] as String?,
       trazos: [
         for (var i = 0; i < lista.length; i++)
           if (lista[i] case final Map t)

@@ -308,6 +308,49 @@ void main() {
       expect(Telefono.idPaso('a', 3), 'a_3');
     });
 
+    test('la versión nueva usa 4 pasos y un turno por paso', () {
+      const t = Telefono(id: 't', por: 'a', version: 2);
+      expect(t.pasos, 4);
+      expect(Telefono.pasosDe(1), 5);
+      expect(Telefono.pasosDe(2), 4);
+      expect(
+        [for (var p = 0; p < 4; p++) Telefono.turnoDe(p, 2)],
+        [0, 1, 2, 3],
+      );
+      expect(Telefono.delDueno(0, 2), isTrue);
+      expect(Telefono.delDueno(1, 2), isFalse);
+      expect(Telefono.delDueno(2, 2), isTrue);
+      expect(Telefono.delDueno(3, 2), isFalse);
+      expect(Telefono.frases.length, greaterThanOrEqualTo(40));
+      expect(Telefono.palabras.length, greaterThanOrEqualTo(30));
+      expect(Telefono.ideas.length, 30);
+      expect(Telefono.claveCorazon('a', 'b'), 'a_b');
+      expect(t.corazon('a', 'a'), isNull);
+    });
+
+    test('la palabra obligatoria se conserva al guardar', () {
+      expect(Telefono.textoConPalabra('un perro', 'luna'), 'un perro luna');
+      expect(
+        Telefono.textoConPalabra('un perro en la luna', 'luna'),
+        'un perro en la luna',
+      );
+      expect(Telefono.textoConPalabra('   ', 'luna'), 'luna');
+      final largo = Telefono.textoConPalabra('x' * 100, 'luna');
+      expect(largo.length, lessThanOrEqualTo(Telefono.maxFrase));
+      expect(largo.endsWith('luna'), isTrue);
+    });
+
+    test('el paso de describir guarda la palabra', () {
+      const paso = PasoTelefono(
+        cadena: 'a',
+        paso: 2,
+        por: 'a',
+        texto: 'Un perro luna',
+        palabra: 'luna',
+      );
+      expect(paso.toMap()['palabra'], 'luna');
+    });
+
     test('los pasos guardan frase o dibujo', () {
       const frase = PasoTelefono(cadena: 'a', paso: 0, por: 'a', texto: 'Hola');
       expect(frase.toMap(), {
@@ -363,7 +406,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Un gato astronauta'), findsOneWidget);
+      expect(find.text('Un gato astronauta'), findsWidgets);
       expect(find.text('Una pizza voladora'), findsOneWidget);
       expect(find.text('Beto creyó que era'), findsNWidgets(2));
       expect(find.text('Un pulpo con guitarra'), findsNothing);

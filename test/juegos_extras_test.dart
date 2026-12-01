@@ -120,6 +120,19 @@ void main() {
     expect(listo, isTrue);
   });
 
+  group('Reloj del teléfono', () {
+    testWidgets('el reloj avisa al terminar', (t) async {
+      var fin = 0;
+      await t.pumpWidget(app(RelojTurno(segundos: 2, onFin: () => fin++)));
+      expect(find.text('Quedan 2 s'), findsOneWidget);
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Quedan 1 s'), findsOneWidget);
+      await t.pump(const Duration(seconds: 1));
+      expect(fin, 1);
+      expect(find.text('Quedan 0 s'), findsOneWidget);
+    });
+  });
+
   group('Álbum del teléfono', () {
     testWidgets('la tarjeta muestra la frase y se marca favorita', (t) async {
       var fav = 0;
@@ -139,6 +152,43 @@ void main() {
       expect(find.text('Un queso con orejas'), findsOneWidget);
       await t.tap(find.byType(IconButton));
       expect(fav, 1);
+    });
+
+    testWidgets('la cadena nueva muestra la comparación y los corazones', (
+      t,
+    ) async {
+      await t.binding.setSurfaceSize(const Size(400, 2000));
+      var voto = -1;
+      await t.pumpWidget(
+        app(
+          Revelacion(
+            pasos: const [
+              PasoTelefono(cadena: 'a', paso: 0, por: 'a', texto: 'Un gato'),
+              PasoTelefono(cadena: 'a', paso: 1, por: 'b'),
+              PasoTelefono(
+                cadena: 'a',
+                paso: 2,
+                por: 'a',
+                texto: 'Un perro en la luna',
+                palabra: 'luna',
+              ),
+              PasoTelefono(cadena: 'a', paso: 3, por: 'b'),
+            ],
+            uid: 'a',
+            partnerName: 'Beto',
+            corazones: const {'a_a': 2},
+            onCorazon: (_, paso) => voto = paso,
+          ),
+        ),
+      );
+      expect(find.text('¿En qué se convirtió?'), findsOneWidget);
+      expect(find.text('Empezó con'), findsOneWidget);
+      expect(find.text('Terminó en'), findsOneWidget);
+      expect(find.text('Un gato'), findsWidgets);
+      expect(find.text('Un perro en la luna'), findsWidgets);
+      await t.ensureVisible(find.byKey(const ValueKey('corazon-3')));
+      await t.tap(find.byKey(const ValueKey('corazon-3')));
+      expect(voto, 3);
     });
 
     testWidgets('al final se puede guardar en favoritas', (t) async {
