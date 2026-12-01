@@ -299,6 +299,7 @@ class TogetherService {
     await Db.coupleSub(coupleId, 'dailyAnswers').doc(hoy).set({
       'answers': {uid: answer},
     }, SetOptions(merge: true));
+    NotifyService.instance.send(NotifyKind.pregunta, coupleId, hoy);
     await RachaService.instance.marcarHoy(coupleId, uid);
     unawaited(
       PescaditosService.instance.intentar(

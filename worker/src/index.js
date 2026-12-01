@@ -489,6 +489,15 @@ const NOMBRES_CASITA = {
 // Cada tipo dice en qué colección está el documento, quién debe haberlo
 // creado, a quién va y qué texto se envía.
 const KINDS = {
+  pregunta: {
+    collection: "dailyAnswers",
+    check: (d, uid, partner) => Boolean(d.answers?.[uid]) && !d.answers?.[partner],
+    dedupeKey: () => "enviado",
+    message: (name) => ({
+      title: "💌 Pregunta del día",
+      body: `${name} ya contestó la pregunta de hoy. ¿Y tú? 💌`,
+    }),
+  },
   missYou: {
     collection: "missYou",
     check: (d, uid, partner) => d.from === uid && d.to === partner,

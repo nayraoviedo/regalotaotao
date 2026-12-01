@@ -89,6 +89,9 @@ beforeEach(() => {
     "couples/c1/telefonos/t2": { por: "ana", estado: "jugando", progreso: { ana: 1, beto: 2 } },
     "couples/c1/telefonos/t3": { por: "ana", estado: "terminada", progreso: { ana: 4, beto: 4 } },
     "couples/c1/juegos/j2": { juego: "adivina", por: "beto", terminada: true, preguntas: [1, 2, 3, 4, 5], respuestas: { beto: [0, 1, 2, 3, 0], ana: [0, 1, 3, 3, 1] } },
+    "couples/c1/dailyAnswers/d1": { answers: { ana: "Hoy me gustó verte" } },
+    "couples/c1/dailyAnswers/d2": { answers: { ana: "Hoy me gustó verte", beto: "Yo también" } },
+    "couples/c1/dailyAnswers/d3": { answers: { beto: "Yo también" } },
   };
   for (const k of Object.keys(docs)) docs[k] = { data: docs[k], updateTime: stamp() };
 });
@@ -165,6 +168,21 @@ async function call(body, token) {
   );
   return { status: res.status, body: await res.json() };
 }
+
+test("pregunta del día: avisa una sola vez y solo si la pareja no contestó", async () => {
+  const ana = await idToken("ana");
+  assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d1" }, ana)).status, 200);
+  assert.deepEqual(sent.map((m) => [m.notification.title, m.notification.body]), [
+    ["💌 Pregunta del día", "Ana ya contestó la pregunta de hoy. ¿Y tú? 💌"],
+  ]);
+  assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d1" }, ana)).body.yaEnviado, true);
+  assert.equal(sent.length, 1);
+  // Si la pareja ya contestó, no avisa.
+  assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d2" }, ana)).status, 403);
+  // Quien llama tampoco puede avisar con una respuesta ajena.
+  assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d3" }, ana)).status, 403);
+  assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d1" }, await idToken("beto"))).status, 403);
+});
 
 test("te extraño llega a la pareja y borra el token viejo", async () => {
   const r = await call({ kind: "missYou", coupleId: "c1", docId: "m1" }, await idToken("ana"));

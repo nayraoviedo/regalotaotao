@@ -9,6 +9,7 @@ import '../push_config.dart';
 
 /// Tipos de aviso que entiende el Worker (worker/src/index.js).
 enum NotifyKind {
+  pregunta,
   missYou,
   pomodoroInvite,
   reward,
