@@ -34,8 +34,22 @@ class NotesService {
     Map<String, dynamic> contenido,
   ) => Db.coupleSub(coupleId, 'notes').doc(noteId).update(contenido);
 
-  Future<void> deleteShared(String coupleId, String noteId) =>
-      Db.coupleSub(coupleId, 'notes').doc(noteId).delete();
+  /// Borra una nota de los dos. Si era la copia de una privada, también
+  /// borra la privada original (buscándola por su [Note.sharedNoteId]).
+  Future<void> deleteShared(String coupleId, String uid, Note nota) async {
+    final batch = Db.instance.batch()
+      ..delete(Db.coupleSub(coupleId, 'notes').doc(nota.id));
+    if (nota.fromPrivate) {
+      final privadas = await Db.privateNotes(uid)
+          .where('sharedNoteId', isEqualTo: nota.id)
+          .limit(1)
+          .get();
+      for (final d in privadas.docs) {
+        batch.delete(d.reference);
+      }
+    }
+    await batch.commit();
+  }
 
   /// Marcar pendientes de una nota compartida: lo pueden hacer los dos.
   Future<void> setSharedItems(
@@ -151,8 +165,19 @@ class NotesService {
     await batch.commit();
   }
 
-  Future<void> deletePrivate(String uid, String noteId) =>
-      Db.privateNotes(uid).doc(noteId).delete();
+  /// Borra una nota privada y, si estaba compartida, también su copia.
+  Future<void> deletePrivate(String coupleId, String uid, Note nota) async {
+    final batch = Db.instance.batch()
+      ..delete(Db.privateNotes(uid).doc(nota.id));
+    final sharedId = nota.sharedNoteId;
+    if (sharedId != null) {
+      final sharedRef = Db.coupleSub(coupleId, 'notes').doc(sharedId);
+      // Si la copia ya no existe, no se intenta borrar: las reglas no
+      // dejan borrar un documento que no existe. Igual se borra la privada.
+      if ((await sharedRef.get()).exists) batch.delete(sharedRef);
+    }
+    await batch.commit();
+  }
 
   /// Comparte una nota privada: crea una copia en el espacio de pareja.
   Future<void> share(String coupleId, String uid, Note note) async {
@@ -165,12 +190,17 @@ class NotesService {
     await batch.commit();
   }
 
-  /// Deja de compartir: borra la copia compartida.
+  /// Deja de compartir: borra la copia compartida y la vuelve privada.
   Future<void> unshare(String coupleId, String uid, Note note) async {
-    if (note.sharedNoteId == null) return;
+    final sharedId = note.sharedNoteId;
+    if (sharedId == null) return;
+    final sharedRef = Db.coupleSub(coupleId, 'notes').doc(sharedId);
+    // Si la copia ya no existe, igual se limpia el sharedNoteId de la
+    // privada para que el interruptor no quede trabado.
+    final existe = (await sharedRef.get()).exists;
     final batch = Db.instance.batch()
-      ..delete(Db.coupleSub(coupleId, 'notes').doc(note.sharedNoteId))
       ..update(Db.privateNotes(uid).doc(note.id), {'sharedNoteId': null});
+    if (existe) batch.delete(sharedRef);
     await batch.commit();
   }
 }

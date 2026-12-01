@@ -38,6 +38,20 @@ await ok('B la marca como leída', updateDoc(doc(db('B'),'couples/c1/notes/np1')
 await no('B no la vuelve a marcar', updateDoc(doc(db('B'),'couples/c1/notes/np1'),{leidaEn:serverTimestamp(),leidaPor:'B'}));
 await no('C no marca notas', updateDoc(doc(db('C'),'couples/c1/notes/np1'),{leidaEn:serverTimestamp(),leidaPor:'C'}));
 await no('B no marca leída una nota normal de A', updateDoc(doc(db('B'),'couples/c1/notes/nl1'),{leidaEn:serverTimestamp(),leidaPor:'B'}));
+// Borrar una nota compartida (leída o no) y volverla privada.
+const compartida = (id, texto) => setDoc(doc(db('A'),`couples/c1/notes/${id}`),{authorId:'A',text:texto,fromPrivate:true,leidaEn:null,leidaPor:null,avisarLeida:true});
+const leer = (quien, id) => updateDoc(doc(db(quien),`couples/c1/notes/${id}`),{leidaEn:serverTimestamp(),leidaPor:quien});
+await ok('A comparte una nota para borrarla sin leer', compartida('np2','sin leer'));
+await no('B no borra la nota compartida de A', deleteDoc(doc(db('B'),'couples/c1/notes/np2')));
+await ok('A borra su nota compartida sin leer', deleteDoc(doc(db('A'),'couples/c1/notes/np2')));
+await ok('A comparte una nota para borrarla leída', compartida('np3','leída'));
+await ok('B marca leída la nota que A borrará', leer('B','np3'));
+await no('B no borra la nota compartida ya leída de A', deleteDoc(doc(db('B'),'couples/c1/notes/np3')));
+await ok('A borra su nota compartida ya leída', deleteDoc(doc(db('A'),'couples/c1/notes/np3')));
+await ok('A comparte una nota para volverla privada', compartida('np4','privada otra vez'));
+await ok('B marca leída la nota que A volverá privada', leer('B','np4'));
+await no('B no vuelve privada la nota compartida de A', deleteDoc(doc(db('B'),'couples/c1/notes/np4')));
+await ok('A vuelve privada su nota ya leída', deleteDoc(doc(db('A'),'couples/c1/notes/np4')));
 await ok('A invita pomodoro', setDoc(doc(db('A'),'couples/c1/pomodoros/p1'),{invitedBy:'A',invitee:'B',minutes:25,status:'pending',startedAt:null}));
 await no('A no puede aceptar su propia invitación', updateDoc(doc(db('A'),'couples/c1/pomodoros/p1'),{status:'accepted'}));
 await ok('A invita a otra sesión', setDoc(doc(db('A'),'couples/c1/pomodoros/p2'),{invitedBy:'A',invitee:'B',minutes:25,status:'pending',startedAt:null}));
