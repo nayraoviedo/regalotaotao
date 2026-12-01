@@ -134,4 +134,73 @@ void main() {
     expect(find.text('leída ✓'), findsOneWidget);
     expect(find.text('compartida ♡'), findsOneWidget);
   });
+
+  testWidgets(
+    'una privada compartida y leída se puede borrar y volver privada',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final me = AppUser(uid: 'a', name: 'nayra', pairCode: '');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NotesScreen(
+            me: me,
+            coupleId: 'c1',
+            partnerUid: 'b',
+            initialTab: 1,
+            demoDeLosDos: Stream.value(const []),
+            demoCartas: Stream.value(const []),
+            demoPrivadas: Stream.value([
+              Note(id: 'p1', authorId: 'a', text: 'Leída', sharedNoteId: 'c1'),
+            ]),
+            demoCopias: {
+              'c1': Note(
+                id: 'c1',
+                authorId: 'a',
+                text: 'Leída',
+                leidaEn: leida,
+              ),
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Leída').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Borrar'), findsOneWidget);
+      // El interruptor de compartir sigue activo aunque ya la haya leído.
+      expect(
+        tester.widget<Switch>(find.byType(Switch).first).onChanged,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets('la pareja no puede borrar ni editar la nota compartida', (
+    tester,
+  ) async {
+    final me = AppUser(uid: 'b', name: 'pareja', pairCode: '');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotesScreen(
+          me: me,
+          coupleId: 'c1',
+          partnerUid: 'a',
+          demoDeLosDos: Stream.value([
+            Note(id: 's1', authorId: 'a', text: 'Tu nota', fromPrivate: true),
+          ]),
+          demoPrivadas: Stream.value(const []),
+          demoCartas: Stream.value(const []),
+          demoCopias: const {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Tu nota').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Borrar'), findsNothing);
+    expect(find.text('Editar'), findsNothing);
+  });
 }

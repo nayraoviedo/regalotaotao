@@ -158,7 +158,7 @@ class NotesScreen extends StatelessWidget {
               AccionDeNota('Borrar', Icons.delete_outline, () async {
                 if (!await _confirmarBorrar(ctx)) return;
                 if (ctx.mounted) Navigator.pop(ctx);
-                await _service.deleteShared(coupleId, nota.id);
+                await _service.deleteShared(coupleId, me.uid, nota);
               }, peligro: true),
             ],
           ],
@@ -216,8 +216,7 @@ class NotesScreen extends StatelessWidget {
                 AccionDeNota('Borrar', Icons.delete_outline, () async {
                   if (!await _confirmarBorrar(ctx)) return;
                   if (ctx.mounted) Navigator.pop(ctx);
-                  await _service.unshare(coupleId, me.uid, nota);
-                  await _service.deletePrivate(me.uid, nota.id);
+                  await _service.deletePrivate(coupleId, me.uid, nota);
                 }, peligro: true),
               ],
             );
