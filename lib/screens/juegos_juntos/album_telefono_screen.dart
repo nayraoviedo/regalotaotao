@@ -34,11 +34,12 @@ class _AlbumTelefonoScreenState extends State<AlbumTelefonoScreen> {
   Future<(String?, String?)> _frasesDe(Telefono t) =>
       _frases[t.id] ??= () async {
         final svc = JuntosService.instance;
-        final r = await Future.wait([
-          svc.paso(widget.coupleId, t.id, widget.uid, 0),
-          svc.paso(widget.coupleId, t.id, widget.uid, 4),
-        ]);
-        return (r[0]?.texto, r[1]?.texto);
+        final inicio = await svc.paso(widget.coupleId, t.id, widget.uid, 0);
+        if (t.version >= Telefono.versionActual) {
+          return (inicio?.texto, 'Mira el dibujo final');
+        }
+        final fin = await svc.paso(widget.coupleId, t.id, widget.uid, 4);
+        return (inicio?.texto, fin?.texto);
       }();
 
   void _abrir(Telefono t) => Navigator.of(context).push(

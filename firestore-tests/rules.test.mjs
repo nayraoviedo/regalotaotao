@@ -640,6 +640,35 @@ await no('A no termina la pareja a nombre de B', updateDoc(doc(db('A'),'couples'
   await no('B no escribe y cambia el progreso a la vez', updateDoc(doc(db('B'),T),{mensajes:arrayUnion(tmsj('B','hey')),'progreso.B':5}));
   await no('C no escribe en el chat', updateDoc(doc(db('C'),T),{mensajes:arrayUnion(tmsj('C','hola'))}));
 
+  // Teléfono descompuesto versión nueva (4 pasos).
+  const T2 = 'couples/c1/telefonos/tn1';
+  const nuevoTurno = (u, cadena, paso, data, extra={}) => {
+    const d = db(u); const b = writeBatch(d);
+    b.set(doc(d,T2+'/pasos/'+cadena+'_'+paso), {cadena, n:paso, por:u, ...data});
+    b.update(doc(d,T2), {[`progreso.${u}`]:paso+1, ...extra});
+    return b.commit();
+  };
+  await ok('A empieza un teléfono nuevo', setDoc(doc(db('A'),T2),{por:'A',progreso:{},estado:'jugando',creadaEn:serverTimestamp(),version:2}));
+  await no('A no empieza un teléfono con versión rara', setDoc(doc(db('A'),'couples/c1/telefonos/tn2'),{por:'A',progreso:{},estado:'jugando',creadaEn:serverTimestamp(),version:3}));
+  await no('A no escribe la frase de B en su turno', nuevoTurno('A','B',0,{texto:'x'}));
+  await ok('A escribe su frase nueva', nuevoTurno('A','A',0,{texto:'Un gato'}));
+  await no('A no dibuja antes de que B escriba', nuevoTurno('A','B',1,{trazos:traz}));
+  await ok('B escribe su frase nueva', nuevoTurno('B','B',0,{texto:'Un pulpo'}));
+  await ok('A dibuja la frase de B', nuevoTurno('A','B',1,{trazos:traz}));
+  await ok('B dibuja la frase de A', nuevoTurno('B','A',1,{trazos:traz}));
+  await no('A no describe sin la palabra', nuevoTurno('A','A',2,{texto:'Un calamar'}));
+  await ok('A describe con la palabra', nuevoTurno('A','A',2,{texto:'Un calamar luna',palabra:'luna'}));
+  await ok('B describe con la palabra', nuevoTurno('B','B',2,{texto:'Un pulpo luna',palabra:'luna'}));
+  await no('A no dibuja su cadena en el último turno', nuevoTurno('A','A',3,{trazos:traz}));
+  await ok('A dibuja la descripción de B', nuevoTurno('A','B',3,{trazos:traz}));
+  await no('B no termina sin cerrar la partida', nuevoTurno('B','A',3,{trazos:traz}));
+  await ok('B dibuja la descripción de A y termina', nuevoTurno('B','A',3,{trazos:traz},{estado:'terminada',terminadaEn:serverTimestamp()}));
+  await ok('A vota el paso más loco de su cadena', updateDoc(doc(db('A'),T2),{'corazones.A_A':2}));
+  await no('A no vota dos pasos de su cadena a la vez', updateDoc(doc(db('A'),T2),{'corazones.A_A':1,'corazones.A_B':2}));
+  await no('A no vota por la cadena de B', updateDoc(doc(db('A'),T2),{'corazones.B_A':1}));
+  await ok('A cambia su voto', updateDoc(doc(db('A'),T2),{'corazones.A_A':3}));
+  await ok('B vota en su cadena', updateDoc(doc(db('B'),T2),{'corazones.B_B':1}));
+
   // Racha de días jugando juntos.
   const f = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const dias = (n) => f(new Date(h.getTime() + n*86400000));

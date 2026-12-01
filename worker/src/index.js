@@ -737,7 +737,7 @@ const KINDS = {
         : Object.keys(d.progreso || {}).length === 0
           ? {
               title: "📞 ¿Un teléfono descompuesto?",
-              body: `${name} empezó una partida. Escribe una frase secreta y dibújala`,
+              body: `${name} empezó una partida. Escribe una frase secreta`,
             }
           : {
               title: "📞 ¡Te toca!",
