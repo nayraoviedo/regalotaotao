@@ -673,6 +673,88 @@ void main() {
       }
     });
 
+    test('la comida se gasta por porciones y se puede volver a comprar', () {
+      final pastel = Catalogo.porId('comida_pastel_chocolate')!;
+      final dos = EstadoCasita.fromMap({
+        'tenemos': [pastel.id],
+        'comidas': {pastel.id: 2},
+      });
+      expect(dos.comidasDe(pastel), 2);
+      expect(dos.tiene(pastel), isTrue);
+      final cero = EstadoCasita.fromMap({
+        'tenemos': [pastel.id],
+        'comidas': {pastel.id: 0},
+      });
+      expect(cero.comidasDe(pastel), 0);
+      expect(cero.tiene(pastel), isFalse);
+      // Las comidas viejas, sin contador, valen una porción.
+      final vieja = EstadoCasita.fromMap({
+        'tenemos': [pastel.id],
+      });
+      expect(vieja.comidasDe(pastel), 1);
+      expect(vieja.tiene(pastel), isTrue);
+      expect(EstadoCasita.vacio.tiene(pastel), isFalse);
+
+      // La semilla se consume al recoger: ya no está, y se puede recomprar.
+      final semilla = Catalogo.porId('tomatera')!;
+      final recogida = EstadoCasita.fromMap({
+        'tenemos': [semilla.id],
+      });
+      expect(recogida.tiene(semilla), isFalse);
+      final sembrada = EstadoCasita.fromMap({
+        'sembrado': {semilla.id: 1},
+      });
+      expect(sembrada.tiene(semilla), isTrue);
+    });
+
+    test('la ropa nueva es de un solo gatito', () {
+      final mono = Catalogo.porId('mono')!;
+      final e = EstadoCasita.fromMap({
+        'tenemos': ['mono'],
+        'ropa': {
+          'naranja': {'cuello': 'mono'},
+          'blanco': {'cuello': 'mono'},
+        },
+        'ropaDueno': {'mono': 'naranja'},
+      });
+      expect(e.duenoDe(mono), 'naranja');
+      expect(e.prenda('naranja', Parte.cuello)?.id, 'mono');
+      expect(e.prenda('blanco', Parte.cuello), isNull);
+      expect(e.quienLleva(mono), ['naranja']);
+      // Las prendas viejas, sin dueño, las pueden usar los dos.
+      final vieja = EstadoCasita.fromMap({
+        'tenemos': ['mono'],
+        'ropa': {
+          'blanco': {'cuello': 'mono'},
+        },
+      });
+      expect(vieja.prenda('blanco', Parte.cuello)?.id, 'mono');
+    });
+
+    test('la próxima cosecha no repite avisos viejos', () {
+      final ahora = DateTime(2026, 11, 24, 10);
+      final listo = ahora.subtract(const Duration(days: 3));
+      final futuro = ahora;
+      final sembrado = {
+        'tomatera': listo.millisecondsSinceEpoch,
+        'lechugas': futuro.millisecondsSinceEpoch,
+      };
+      expect(
+        EstadoCasita.proximaCosecha(sembrado),
+        listo.add(const Duration(days: 2)),
+      );
+      expect(
+        EstadoCasita.proximaCosecha(sembrado, ahora),
+        futuro.add(const Duration(days: 2)),
+      );
+      expect(
+        EstadoCasita.proximaCosecha({
+          'tomatera': listo.millisecondsSinceEpoch,
+        }, ahora),
+        isNull,
+      );
+    });
+
     test('en el huerto no se repite la palabra', () {
       final e = EstadoCasita.fromMap({
         'tenemos': ['cuarto_huerto'],
@@ -1145,6 +1227,7 @@ void main() {
       List<Cosa>? propuestas,
       List<Propuesta>? aprobadas,
       List<int>? aportes,
+      List<Cosa>? comidos,
       AppUser? yo,
     }) => MaterialApp(
       home: CasitaView(
@@ -1159,7 +1242,7 @@ void main() {
         ],
         me: yo ?? me,
         partner: yo == null ? partner : me,
-        onComprar: (c, g) async => compras?.add((c, g)),
+        onComprar: (c, g, {compraId}) async => compras?.add((c, g)),
         onMeta: metas == null ? null : (c) async => metas.add(c),
         onAportar: aportes == null
             ? null
@@ -1169,10 +1252,11 @@ void main() {
               },
         onRegalar: regalos == null
             ? null
-            : (c, g, m) async => regalos.add((c, g, m)),
+            : (c, g, m, {compraId}) async => regalos.add((c, g, m)),
         onAbrirRegalo: abiertos == null
             ? null
             : (c, _) async => abiertos.add(c),
+        onComer: comidos == null ? null : (c) async => comidos.add(c),
         onProponer: propuestas == null
             ? null
             : (c, _) async => propuestas.add(c),
@@ -1574,7 +1658,7 @@ void main() {
           movimientos: const [],
           me: me,
           partner: null,
-          onComprar: (c, g) async {},
+          onComprar: (c, g, {compraId}) async {},
           onPoner: (l, c) async {},
           onVestir: (g, p, c) async {},
           onRecibirReparto: () async {
@@ -1625,7 +1709,7 @@ void main() {
             movimientos: const [],
             me: me,
             partner: null,
-            onComprar: (c, g) async {},
+            onComprar: (c, g, {compraId}) async {},
             onPoner: (l, c) async {},
             onVestir: (g, p, c) async {},
             onCocinar: (r) async {
@@ -1678,7 +1762,7 @@ void main() {
               movimientos: const [],
               me: yo,
               partner: otro,
-              onComprar: (c, g) async {},
+              onComprar: (c, g, {compraId}) async {},
               onPoner: (l, c) async {},
               onVestir: (g, p, c) async {},
               onCocinar: (r) async => true,
@@ -1753,7 +1837,7 @@ void main() {
             movimientos: const [],
             me: me,
             partner: null,
-            onComprar: (c, g) async => compras.add((c, g)),
+            onComprar: (c, g, {compraId}) async => compras.add((c, g)),
             onPoner: (l, c) async {},
             onVestir: (g, p, c) async {},
             onNombrar: (b, n) async => nombres.add('${b.colorBebe}:$n'),
@@ -1815,15 +1899,19 @@ void main() {
     });
 
     testWidgets('darles de comer algo que compraron', (t) async {
+      final comidos = <Cosa>[];
       await t.pumpWidget(
         pantalla(
           const EstadoCasita(tenemos: {'cuarto_cocina', 'comida_donas'}),
+          comidos: comidos,
         ),
       );
       await t.tap(find.text('Darles de comer'));
       await t.pumpAndSettle();
+      expect(find.text('Queda 1 porción'), findsOneWidget);
       await t.tap(find.text('Donas'));
       await t.pumpAndSettle();
+      expect(comidos.single.id, 'comida_donas');
       expect(find.text('¡Ñam! Les encantó'), findsOneWidget);
       await t.pump(const Duration(seconds: 7));
       expect(find.text('Darles de comer'), findsOneWidget);
@@ -1879,12 +1967,35 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Corbatín'));
       await t.pumpAndSettle();
+      expect(textoDoodle('🐷 Ahorrar juntos'), findsNothing);
       await t.tap(find.text('el gatito de Xixi'));
       await t.pump();
       await t.tap(find.text('Comprar'));
       await t.pumpAndSettle();
       expect(compras.single.$1.id, 'mono');
       expect(compras.single.$2, 'blanco');
+    });
+
+    testWidgets('una meta vieja de ropa solo se puede cancelar', (t) async {
+      final metas = <Cosa?>[];
+      await t.pumpWidget(
+        pantalla(const EstadoCasita(meta: 'mono', ahorrado: 20), metas: metas),
+      );
+      await t.scrollUntilVisible(
+        find.text('Meta antigua de ropa: Corbatín'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(textoDoodle('🐟 Poner pescaditos'), findsNothing);
+      await t.tap(find.byTooltip('Cancelar la meta antigua de ropa'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('¿Cancelar la meta antigua de Corbatín?'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Cancelar y recuperar'));
+      await t.pumpAndSettle();
+      expect(metas, [null]);
     });
   });
 }

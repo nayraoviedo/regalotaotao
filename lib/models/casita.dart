@@ -1665,6 +1665,7 @@ class Cosa {
       zonaPropia ?? lugar?.zona ?? const ZonaCasita(0, 0, 80, 104);
 
   bool get esRopa => parte != null;
+  bool get esComida => lugar == Lugar.comida;
   bool get esCuarto => cuarto != null;
   bool get esEspecial => especial != null;
 
@@ -2842,8 +2843,10 @@ class EstadoCasita {
   const EstadoCasita({
     this.pescaditos = 0,
     this.tenemos = const {},
+    this.comidas = const {},
     this.puestos = const {},
     this.ropa = const {},
+    this.ropaDueno = const {},
     this.foto,
     this.regalos = const {},
     this.meta,
@@ -2852,6 +2855,7 @@ class EstadoCasita {
     this.propuesta,
     this.nombres = const {},
     this.sembrado = const {},
+    this.avisarCosecha,
     this.despensa = const {},
     this.cocinado,
     this.cocinadoEn,
@@ -2868,12 +2872,19 @@ class EstadoCasita {
   /// Ids de lo que ya compraron.
   final Set<String> tenemos;
 
+  /// Cuántas porciones quedan de cada comida: `{comida_donas: 2}`.
+  final Map<String, int> comidas;
+
   /// Qué hay puesto en cada lugar. Un `''` es "quitado"; si falta la clave
   /// se usa [Lugar.inicial].
   final Map<String, String> puestos;
 
   /// Ropa de cada gatito: `{naranja: {cabeza: 'gorrito'}, blanco: {...}}`.
   final Map<String, Map<String, String>> ropa;
+
+  /// A qué gatito pertenece cada prenda: `{gorrito: 'naranja'}`. Las
+  /// prendas viejas sin dueño siguen siendo de los dos.
+  final Map<String, String> ropaDueno;
 
   /// Su foto pixelada para el cuadro: [Casita.fotoAncho] × [Casita.fotoAlto]
   /// colores ARGB, fila por fila. `null` si no subieron ninguna.
@@ -2921,6 +2932,9 @@ class EstadoCasita {
 
   /// Cuándo se sembró cada semilla (id de la [Cosa] → milisegundos).
   final Map<String, int> sembrado;
+
+  /// Cuándo toca avisar que hay algo para cosechar.
+  final DateTime? avisarCosecha;
 
   /// Lo que recogieron del huerto: `{tomate: 3}` (por [Ingrediente.name]).
   final Map<String, int> despensa;
@@ -3014,6 +3028,24 @@ class EstadoCasita {
   /// Cuánto tarda en crecer una semilla: brote, plantita y lista.
   static const diaDeCrecer = Duration(days: 1);
 
+  /// Cuándo avisar de la próxima cosecha de huerto (la más temprana). Si
+  /// se pasa [despuesDe], solo cuenta lo que todavía no está listo: así no
+  /// se repite el aviso de algo que ya se avisó.
+  static DateTime? proximaCosecha(
+    Map<String, int> sembrado, [
+    DateTime? despuesDe,
+  ]) {
+    final desde = despuesDe?.millisecondsSinceEpoch;
+    int? menor;
+    for (final e in sembrado.entries) {
+      if (Ingrediente.deSemilla(e.key) == null) continue;
+      final t = e.value + 2 * diaDeCrecer.inMilliseconds;
+      if (desde != null && t <= desde) continue;
+      if (menor == null || t < menor) menor = t;
+    }
+    return menor == null ? null : DateTime.fromMillisecondsSinceEpoch(menor);
+  }
+
   /// 0 = brote, 1 = plantita, 2 = ya creció (o no es semilla).
   int etapa(Cosa c, [DateTime? ahora]) {
     final desde = sembrado[c.id];
@@ -3086,11 +3118,16 @@ class EstadoCasita {
     return EstadoCasita(
       pescaditos: (d['pescaditos'] as num?)?.toInt() ?? 0,
       tenemos: {...((d['tenemos'] as List?) ?? const []).whereType<String>()},
+      comidas: {
+        for (final e in ((d['comidas'] as Map?) ?? const {}).entries)
+          if (e.value is num) e.key as String: (e.value as num).toInt(),
+      },
       puestos: strings(d['puestos']),
       ropa: {
         for (final e in ((d['ropa'] as Map?) ?? const {}).entries)
           e.key as String: strings(e.value),
       },
+      ropaDueno: strings(d['ropaDueno']),
       regalos: {
         for (final e in ((d['regalos'] as Map?) ?? const {}).entries)
           if (e.value is Map)
@@ -3109,6 +3146,12 @@ class EstadoCasita {
       sembrado: {
         for (final e in ((d['sembrado'] as Map?) ?? const {}).entries)
           if (e.value is num) e.key as String: (e.value as num).toInt(),
+      },
+      avisarCosecha: switch (d['avisarCosecha']) {
+        final Timestamp t => t.toDate(),
+        final DateTime t => t,
+        final num n => DateTime.fromMillisecondsSinceEpoch(n.toInt()),
+        _ => null,
       },
       despensa: {
         for (final e in ((d['despensa'] as Map?) ?? const {}).entries)
@@ -3143,7 +3186,21 @@ class EstadoCasita {
     );
   }
 
-  bool tiene(Cosa c) => c.gratis || tenemos.contains(c.id);
+  /// Cuántas porciones quedan de [c] (comida). Las comidas viejas que solo
+  /// están en [tenemos] cuentan como una.
+  int comidasDe(Cosa c) => comidas[c.id] ?? (tenemos.contains(c.id) ? 1 : 0);
+
+  /// Gatito dueño de [c], si la prenda es nueva.
+  String? duenoDe(Cosa c) => ropaDueno[c.id];
+
+  bool tiene(Cosa c) {
+    if (c.gratis) return true;
+    if (c.esComida) return comidasDe(c) > 0;
+    if (c.semilla) {
+      return sembrado.containsKey(c.id) || regalos.containsKey(c.id);
+    }
+    return tenemos.contains(c.id);
+  }
 
   /// ¿Ya abrieron este cuarto?
   bool abierto(Cuarto c) => c.precio == 0 || tenemos.contains(c.idCompra);
@@ -3163,7 +3220,9 @@ class EstadoCasita {
   /// La prenda que lleva [gatito] en [parte].
   Cosa? prenda(String gatito, Parte parte) {
     final cosa = Catalogo.porId(ropa[gatito]?[parte.name]);
-    return cosa != null && cosa.esRopa && tiene(cosa) ? cosa : null;
+    if (cosa == null || !cosa.esRopa || !tiene(cosa)) return null;
+    final dueno = ropaDueno[cosa.id];
+    return dueno == null || dueno == gatito ? cosa : null;
   }
 
   /// ¿Algún gatito lleva puesta esta prenda?
