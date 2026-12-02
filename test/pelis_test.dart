@@ -382,6 +382,16 @@ void main() {
       expect(opcionesRuleta([peli(estado: EstadoPeli.vista)]), isEmpty);
     });
 
+    test('solo entran las que elegiste; las borradas se descartan', () {
+      final pelis = [
+        peli(id: 'a', estado: EstadoPeli.porVer),
+        peli(id: 'b', estado: EstadoPeli.viendo),
+        peli(id: 'c', estado: EstadoPeli.porVer),
+      ];
+      final o = opcionesRuleta(pelis, elegidas: {'a', 'c', 'borrada'});
+      expect(o.map((p) => p.id), ['a', 'c']);
+    });
+
     testWidgets('gira, elige una y la comparte', (t) async {
       String? vista;
       GiroRuleta? compartido;

@@ -630,6 +630,8 @@ class PescaditosService {
     return Db.instance.runTransaction((tx) async {
       final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
       if (estado.semillasDe(semilla) <= 0) return false;
+      // Ya hay una creciendo: primero se recoge.
+      if (estado.sembrado.containsKey(semilla.id)) return false;
       final lugar = semilla.lugar;
       if (lugar == null || estado.puesto(lugar) != null) return false;
       final ahora = DateTime.now();
@@ -656,7 +658,12 @@ class PescaditosService {
     final ref = _estado(coupleId);
     return Db.instance.runTransaction((tx) async {
       final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
-      if (estado.etapa(semilla) < 2) return null;
+      // Solo se recoge lo que está sembrado y ya creció (nunca antes, ni
+      // dos veces lo mismo).
+      if (!estado.sembrado.containsKey(semilla.id) ||
+          estado.etapa(semilla) < 2) {
+        return null;
+      }
       final quedan = Map<String, int>.of(estado.sembrado)..remove(semilla.id);
       final aviso = EstadoCasita.proximaCosecha(quedan, DateTime.now());
       final cambios = <String, Object?>{
