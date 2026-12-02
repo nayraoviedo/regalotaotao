@@ -11,12 +11,131 @@ import 'dibujo_peli.dart';
 const maxEnRuleta = 12;
 
 /// Lo que puede salir en la ruleta: lo que están viendo y lo que tienen por
-/// ver. Si hay demasiadas, se toman [maxEnRuleta] al azar.
-List<Peli> opcionesRuleta(List<Peli> pelis, {math.Random? azar}) {
-  final o = pelis.where((p) => p.estado != EstadoPeli.vista).toList();
-  if (o.length <= maxEnRuleta) return o;
-  o.shuffle(azar ?? math.Random());
-  return o.take(maxEnRuleta).toList();
+/// ver. Si [elegidas] no es null, solo entran esas (las que ya no existen o
+/// ya se vieron se descartan solas). Caben [maxEnRuleta]: siempre las mismas
+/// (las más nuevas), así la rueda no cambia sola al redibujarse.
+List<Peli> opcionesRuleta(
+  List<Peli> pelis, {
+  Set<String>? elegidas,
+  math.Random? azar,
+}) {
+  final o = pelis
+      .where(
+        (p) =>
+            p.estado != EstadoPeli.vista &&
+            (elegidas == null || elegidas.contains(p.id)),
+      )
+      .toList();
+  return o.length <= maxEnRuleta ? o : o.take(maxEnRuleta).toList();
+}
+
+/// Hoja para escoger cuáles de "Viendo" y "Por ver" entran en la ruleta.
+Future<Set<String>?> _elegirCuales(
+  BuildContext context,
+  List<Peli> candidatas,
+  Set<String> actuales,
+) {
+  final sel = {...actuales};
+  return showModalBottomSheet<Set<String>>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: AppTheme.crema,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) {
+        final viendo = [
+          for (final p in candidatas)
+            if (p.estado == EstadoPeli.viendo) p,
+        ];
+        final porVer = [
+          for (final p in candidatas)
+            if (p.estado == EstadoPeli.porVer) p,
+        ];
+        List<Widget> grupo(String titulo, List<Peli> lista) => [
+          if (lista.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text(
+                titulo,
+                style: TextStyle(
+                  color: AppTheme.azul,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            for (final p in lista)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: sel.contains(p.id),
+                onChanged: sel.contains(p.id) || sel.length < maxEnRuleta
+                    ? (v) => setLocal(() {
+                        if (v == true) {
+                          sel.add(p.id);
+                        } else {
+                          sel.remove(p.id);
+                        }
+                      })
+                    : null,
+                title: Text(p.titulo),
+              ),
+          ],
+        ];
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '¿Cuáles entran en la ruleta?',
+                  style: TextStyle(
+                    color: AppTheme.azul,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 20,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  sel.length < 2
+                      ? 'Elige al menos 2 (máximo $maxEnRuleta).'
+                      : 'Elegidas: ${sel.length} de $maxEnRuleta como máximo.',
+                  style: const TextStyle(color: AppTheme.gris),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      ...grupo('Viendo', viendo),
+                      ...grupo('Por ver', porVer),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: sel.length >= 2
+                      ? () => Navigator.of(ctx).pop(sel)
+                      : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text('Listo'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 /// Hoja con la ruleta compartida: quien la gira la guarda en Firestore y en
@@ -31,6 +150,8 @@ Future<void> showRuleta(
   Stream<List<Peli>>? cambios,
 }) {
   final giros = PelisService.instance.watchRuleta(coupleId);
+  // null = las de siempre (todo lo de "Viendo" y "Por ver", hasta 12).
+  Set<String>? elegidas;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -39,52 +160,68 @@ Future<void> showRuleta(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (sheet) => StreamBuilder<List<Peli>>(
-      stream: cambios,
-      initialData: pelis,
-      builder: (sheet, lista) {
-        final actuales = lista.data ?? pelis;
-        return StreamBuilder<GiroRuleta?>(
-          stream: giros,
-          builder: (sheet, snap) => RuletaPelis(
-            opciones: opcionesRuleta(actuales),
-            vigentes: {
-              for (final p in actuales)
-                if (p.estado != EstadoPeli.vista) p.id,
-            },
-            giro: snap.data,
-            cargando: snap.connectionState == ConnectionState.waiting,
-            miUid: uid,
-            partnerName: partnerName,
-            onGirar: (g) async {
-              try {
-                await PelisService.instance.girar(coupleId, g);
-              } catch (_) {
-                if (sheet.mounted) {
-                  ScaffoldMessenger.of(sheet).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'No se pudo compartir el giro con tu pareja',
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, setSheet) => StreamBuilder<List<Peli>>(
+        stream: cambios,
+        initialData: pelis,
+        builder: (sheet, lista) {
+          final actuales = lista.data ?? pelis;
+          final candidatas = [
+            for (final p in actuales)
+              if (p.estado != EstadoPeli.vista) p,
+          ];
+          final opciones = opcionesRuleta(actuales, elegidas: elegidas);
+          return StreamBuilder<GiroRuleta?>(
+            stream: giros,
+            builder: (sheet, snap) => RuletaPelis(
+              opciones: opciones,
+              vigentes: {for (final p in candidatas) p.id},
+              onElegir: candidatas.length < 2
+                  ? null
+                  : () async {
+                      final nuevas = await _elegirCuales(sheet, candidatas, {
+                        for (final p in opciones) p.id,
+                      });
+                      if (nuevas != null && sheet.mounted) {
+                        setSheet(() => elegidas = nuevas);
+                      }
+                    },
+              textoElegir:
+                  'Elegir cuáles (${opciones.length} de ${candidatas.length})',
+              giro: snap.data,
+              cargando: snap.connectionState == ConnectionState.waiting,
+              miUid: uid,
+              partnerName: partnerName,
+              onGirar: (g) async {
+                try {
+                  await PelisService.instance.girar(coupleId, g);
+                } catch (_) {
+                  if (sheet.mounted) {
+                    ScaffoldMessenger.of(sheet).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'No se pudo compartir el giro con tu pareja',
+                        ),
                       ),
-                    ),
-                  );
+                    );
+                  }
                 }
-              }
-            },
-            onVer: (id) {
-              final p = actuales.where((p) => p.id == id).firstOrNull;
-              if (p == null) {
-                ScaffoldMessenger.of(sheet).showSnackBar(
-                  const SnackBar(content: Text('Esa ya no está en su lista')),
-                );
-                return;
-              }
-              Navigator.of(sheet).pop();
-              onVer(p);
-            },
-          ),
-        );
-      },
+              },
+              onVer: (id) {
+                final p = actuales.where((p) => p.id == id).firstOrNull;
+                if (p == null) {
+                  ScaffoldMessenger.of(sheet).showSnackBar(
+                    const SnackBar(content: Text('Esa ya no está en su lista')),
+                  );
+                  return;
+                }
+                Navigator.of(sheet).pop();
+                onVer(p);
+              },
+            ),
+          );
+        },
+      ),
     ),
   );
 }
@@ -98,6 +235,8 @@ class RuletaPelis extends StatefulWidget {
     required this.onVer,
     required this.onGirar,
     this.vigentes,
+    this.onElegir,
+    this.textoElegir = 'Elegir cuáles',
     this.giro,
     this.miUid = '',
     this.partnerName = 'Tu pareja',
@@ -114,6 +253,11 @@ class RuletaPelis extends StatefulWidget {
   /// (null = no revisar). Un giro guardado con algo que ya no está aquí
   /// (porque lo borraron o ya lo vieron) se ignora al abrir la ruleta.
   final Set<String>? vigentes;
+
+  /// Abre la hoja para elegir cuáles entran en la ruleta (null = no se
+  /// ofrece).
+  final VoidCallback? onElegir;
+  final String textoElegir;
 
   /// El último giro guardado (de cualquiera de los dos).
   final GiroRuleta? giro;
@@ -303,6 +447,14 @@ class _RuletaPelisState extends State<RuletaPelis>
                       'cae en lo mismo.',
             style: const TextStyle(color: AppTheme.gris, height: 1.35),
           ),
+          if (widget.onElegir != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: girando ? null : widget.onElegir,
+                child: Text(widget.textoElegir),
+              ),
+            ),
           if (_rueda.length >= 2) ...[
             const SizedBox(height: 16),
             Center(

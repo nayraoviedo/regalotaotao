@@ -2993,7 +2993,9 @@ class EstadoCasita {
   List<Cosa> cosechables([DateTime? ahora]) => [
     for (final l in Cuarto.huerto.lugares)
       if (puesto(l) case final c?
-          when Ingrediente.deSemilla(c.id) != null && etapa(c, ahora) == 2)
+          when Ingrediente.deSemilla(c.id) != null &&
+              sembrado.containsKey(c.id) &&
+              etapa(c, ahora) == 2)
         c,
   ];
 

@@ -518,6 +518,16 @@ void main() {
       }
     });
 
+    test('una semilla guardada pero sin sembrar no se puede recoger', () {
+      final ahora = DateTime(2026, 11, 24, 10);
+      final estado = EstadoCasita.fromMap({
+        'tenemos': ['cuarto_huerto', 'tomatera'],
+        'puestos': {'tomatera': 'tomatera'},
+        'semillas': {'tomatera': 1},
+      });
+      expect(estado.cosechables(ahora), isEmpty);
+    });
+
     test('lo del huerto se recoge y se cocina', () {
       final ahora = DateTime(2026, 11, 24, 10);
       final huerto = EstadoCasita.fromMap({
