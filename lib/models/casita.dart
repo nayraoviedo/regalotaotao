@@ -2844,6 +2844,7 @@ class EstadoCasita {
     this.pescaditos = 0,
     this.tenemos = const {},
     this.comidas = const {},
+    this.semillas = const {},
     this.puestos = const {},
     this.ropa = const {},
     this.ropaDueno = const {},
@@ -2874,6 +2875,9 @@ class EstadoCasita {
 
   /// Cuántas porciones quedan de cada comida: `{comida_donas: 2}`.
   final Map<String, int> comidas;
+
+  /// Cuántas semillas quedan sin sembrar: `{tomatera: 3}`.
+  final Map<String, int> semillas;
 
   /// Qué hay puesto en cada lugar. Un `''` es "quitado"; si falta la clave
   /// se usa [Lugar.inicial].
@@ -2923,7 +2927,10 @@ class EstadoCasita {
   /// La propuesta que de verdad sigue esperando: si ya tienen esa cosa
   /// (la compraron por otro lado), no hay nada que aprobar.
   Propuesta? get pendiente => switch (propuesta) {
-    final p? when p.queCosa != null && !tiene(p.queCosa!) => p,
+    final p?
+        when p.queCosa != null &&
+            (p.queCosa!.esComida || p.queCosa!.semilla || !tiene(p.queCosa!)) =>
+      p,
     _ => null,
   };
 
@@ -3095,7 +3102,7 @@ class EstadoCasita {
 
   /// La meta de la alcancía, si todavía no la compraron.
   Cosa? get metaCosa => switch (Catalogo.porId(meta)) {
-    final c? when !tiene(c) => c,
+    final c? when c.esComida || c.semilla || !tiene(c) => c,
     _ => null,
   };
 
@@ -3121,6 +3128,11 @@ class EstadoCasita {
       comidas: {
         for (final e in ((d['comidas'] as Map?) ?? const {}).entries)
           if (e.value is num) e.key as String: (e.value as num).toInt(),
+      },
+      semillas: {
+        for (final e in ((d['semillas'] as Map?) ?? const {}).entries)
+          if (e.value is num && (e.value as num) > 0)
+            e.key as String: (e.value as num).toInt(),
       },
       puestos: strings(d['puestos']),
       ropa: {
@@ -3190,6 +3202,17 @@ class EstadoCasita {
   /// están en [tenemos] cuentan como una.
   int comidasDe(Cosa c) => comidas[c.id] ?? (tenemos.contains(c.id) ? 1 : 0);
 
+  /// Cuántas semillas de [c] quedan sin sembrar.
+  int semillasDe(Cosa c) => semillas[c.id] ?? 0;
+
+  /// Cuántas unidades quedan de [c]. Comida y semillas llevan contador; lo
+  /// demás es una sola compra.
+  int unidadesDe(Cosa c) => c.esComida
+      ? comidasDe(c)
+      : c.semilla
+      ? semillasDe(c)
+      : (tiene(c) ? 1 : 0);
+
   /// Gatito dueño de [c], si la prenda es nueva.
   String? duenoDe(Cosa c) => ropaDueno[c.id];
 
@@ -3197,7 +3220,9 @@ class EstadoCasita {
     if (c.gratis) return true;
     if (c.esComida) return comidasDe(c) > 0;
     if (c.semilla) {
-      return sembrado.containsKey(c.id) || regalos.containsKey(c.id);
+      return semillasDe(c) > 0 ||
+          sembrado.containsKey(c.id) ||
+          regalos.containsKey(c.id);
     }
     return tenemos.contains(c.id);
   }

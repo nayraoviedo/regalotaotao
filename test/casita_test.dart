@@ -707,6 +707,37 @@ void main() {
       expect(sembrada.tiene(semilla), isTrue);
     });
 
+    test('las semillas se compran por unidades y no se siembran solas', () {
+      final semilla = Catalogo.porId('tomatera')!;
+      final dos = EstadoCasita.fromMap({
+        'semillas': {semilla.id: 2},
+      });
+      expect(dos.semillasDe(semilla), 2);
+      expect(dos.unidadesDe(semilla), 2);
+      expect(dos.tiene(semilla), isTrue);
+
+      final cero = EstadoCasita.fromMap({
+        'semillas': {semilla.id: 0},
+      });
+      expect(cero.semillasDe(semilla), 0);
+      expect(cero.tiene(semilla), isFalse);
+
+      // Una semilla vieja en `tenemos` no da inventario gratis.
+      final vieja = EstadoCasita.fromMap({
+        'tenemos': [semilla.id],
+      });
+      expect(vieja.semillasDe(semilla), 0);
+      expect(vieja.tiene(semilla), isFalse);
+
+      // Sembrada no cuenta como inventario, pero sí como algo que tienen.
+      final sembrada = EstadoCasita.fromMap({
+        'sembrado': {semilla.id: 1},
+      });
+      expect(sembrada.semillasDe(semilla), 0);
+      expect(sembrada.unidadesDe(semilla), 0);
+      expect(sembrada.tiene(semilla), isTrue);
+    });
+
     test('la ropa nueva es de un solo gatito', () {
       final mono = Catalogo.porId('mono')!;
       final e = EstadoCasita.fromMap({
@@ -1228,6 +1259,8 @@ void main() {
       List<Propuesta>? aprobadas,
       List<int>? aportes,
       List<Cosa>? comidos,
+      List<Cosa>? sembradas,
+      String? categoria,
       AppUser? yo,
     }) => MaterialApp(
       home: CasitaView(
@@ -1257,6 +1290,12 @@ void main() {
             ? null
             : (c, _) async => abiertos.add(c),
         onComer: comidos == null ? null : (c) async => comidos.add(c),
+        onPlantar: sembradas == null
+            ? null
+            : (c) async {
+                sembradas.add(c);
+                return true;
+              },
         onProponer: propuestas == null
             ? null
             : (c, _) async => propuestas.add(c),
@@ -1265,6 +1304,7 @@ void main() {
         onPoner: (l, c) async => puestos?.add((l, c)),
         onVestir: (_, _, _) async {},
         cuartoInicial: cuarto,
+        categoriaInicial: categoria,
         hoy: hoy ?? DateTime(2026, 11, 23),
         inicioPareja: DateTime(2024, 3, 9),
       ),
@@ -1915,6 +1955,75 @@ void main() {
       expect(find.text('¡Ñam! Les encantó'), findsOneWidget);
       await t.pump(const Duration(seconds: 7));
       expect(find.text('Darles de comer'), findsOneWidget);
+    });
+
+    testWidgets('una semilla con inventario se siembra, no se compra', (
+      t,
+    ) async {
+      final semilla = Catalogo.porId('tomatera')!;
+      final compras = <(Cosa, String?)>[];
+      final sembradas = <Cosa>[];
+      await t.pumpWidget(
+        pantalla(
+          EstadoCasita(
+            pescaditos: 100,
+            tenemos: const {'cuarto_huerto'},
+            semillas: {semilla.id: 2},
+          ),
+          cuarto: Cuarto.huerto,
+          compras: compras,
+          sembradas: sembradas,
+        ),
+      );
+      expect(find.text('Sembrar x2'), findsOneWidget);
+      await t.tap(find.text(semilla.nombre));
+      await t.pumpAndSettle();
+      expect(sembradas.single.id, semilla.id);
+      expect(compras, isEmpty);
+    });
+
+    testWidgets('una semilla sin inventario se compra', (t) async {
+      final semilla = Catalogo.porId('tomatera')!;
+      final compras = <(Cosa, String?)>[];
+      await t.pumpWidget(
+        pantalla(
+          const EstadoCasita(pescaditos: 100, tenemos: {'cuarto_huerto'}),
+          cuarto: Cuarto.huerto,
+          compras: compras,
+        ),
+      );
+      await t.tap(find.text(semilla.nombre));
+      await t.pumpAndSettle();
+      expect(find.text('¿Comprar ${semilla.nombre}?'), findsOneWidget);
+      await t.tap(find.text('Comprar'));
+      await t.pumpAndSettle();
+      expect(compras.single.$1.id, semilla.id);
+    });
+
+    testWidgets('la comida agotada se ve y se puede volver a comprar', (
+      t,
+    ) async {
+      final comida = Catalogo.porId('comida_donas')!;
+      final compras = <(Cosa, String?)>[];
+      await t.pumpWidget(
+        pantalla(
+          EstadoCasita(
+            pescaditos: 100,
+            tenemos: const {'cuarto_cocina', 'comida_donas'},
+            comidas: {comida.id: 0},
+          ),
+          cuarto: Cuarto.cocina,
+          categoria: Lugar.comida.name,
+          compras: compras,
+        ),
+      );
+      expect(find.text('Agotada'), findsOneWidget);
+      await t.tap(find.text(comida.nombre));
+      await t.pumpAndSettle();
+      expect(find.text('¿Comprar ${comida.nombre}?'), findsOneWidget);
+      await t.tap(find.text('Comprar'));
+      await t.pumpAndSettle();
+      expect(compras.single.$1.id, comida.id);
     });
 
     testWidgets('los movimientos dicen quién hizo qué', (t) async {

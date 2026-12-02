@@ -492,18 +492,10 @@ class PescaditosService {
       final ahorrado = esMeta ? 0 : (d['ahorrado'] as num?)?.toInt() ?? 0;
       final libres = hay - ahorrado;
       if (libres < cosa.precio) throw SinPescaditos(cosa.precio - libres);
-      final ahora = DateTime.now();
       final porciones =
           (d['comidas'] as Map?)?[cosa.id] as num? ??
           ((d['tenemos'] as List?)?.contains(cosa.id) == true ? 1 : 0);
-      final sembrado = <String, int>{
-        for (final e in ((d['sembrado'] as Map?) ?? const {}).entries)
-          if (e.value is num) e.key as String: (e.value as num).toInt(),
-      };
-      if (cosa.semilla && regalo == null) {
-        sembrado[cosa.id] = ahora.millisecondsSinceEpoch;
-      }
-      final aviso = _minAviso(_fecha(d['avisarCosecha']), sembrado);
+      final semillas = (d['semillas'] as Map?)?[cosa.id] as num? ?? 0;
       tx.set(movRef, {
         'tipo': Movimiento.compra,
         'uid': uid,
@@ -525,14 +517,13 @@ class PescaditosService {
           'aportes': FieldValue.delete(),
         },
         if (cosa.esComida) 'comidas.${cosa.id}': porciones.toInt() + 1,
-        if (cosa.semilla && regalo == null) ...{
-          'sembrado.${cosa.id}': ahora.millisecondsSinceEpoch,
-          if (aviso != null) 'avisarCosecha': Timestamp.fromDate(aviso),
-        },
+        if (cosa.semilla && regalo == null)
+          'semillas.${cosa.id}': semillas.toInt() + 1,
         if (regalo != null)
           'regalos.${cosa.id}': regalo.toMap()
         else ...{
-          if (cosa.lugar case final l?) 'puestos.${l.name}': cosa.id,
+          if (cosa.lugar case final l? when !cosa.semilla)
+            'puestos.${l.name}': cosa.id,
           if (cosa.parte case final p? when gatito != null) ...{
             'ropa.$gatito.${p.name}': cosa.id,
             'ropaDueno.${cosa.id}': gatito,
@@ -556,13 +547,6 @@ class PescaditosService {
     if (nueva == null || actual.isBefore(nueva)) return actual;
     return nueva;
   }
-
-  static DateTime? _fecha(Object? v) => switch (v) {
-    final Timestamp t => t.toDate(),
-    final DateTime t => t,
-    final num n => DateTime.fromMillisecondsSinceEpoch(n.toInt()),
-    _ => null,
-  };
 
   /// Manda una carta sorpresa animada a la pareja, pagada con pescaditos.
   /// La carta, el movimiento y el monedero se guardan juntos. Devuelve el
@@ -637,6 +621,31 @@ class PescaditosService {
       _estado(coupleId).set({
         'puestos': {lugar.name: cosa?.id ?? ''},
       }, SetOptions(merge: true));
+
+  /// Siembra una semilla del inventario. Descuenta 1 y la pone a crecer en
+  /// su parcela. Devuelve false si no hay semilla o la parcela está ocupada.
+  Future<bool> plantar(String coupleId, Cosa semilla) async {
+    if (!semilla.semilla) return false;
+    final ref = _estado(coupleId);
+    return Db.instance.runTransaction((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      if (estado.semillasDe(semilla) <= 0) return false;
+      final lugar = semilla.lugar;
+      if (lugar == null || estado.puesto(lugar) != null) return false;
+      final ahora = DateTime.now();
+      final quedan = estado.semillasDe(semilla) - 1;
+      final sembrado = Map<String, int>.of(estado.sembrado)
+        ..[semilla.id] = ahora.millisecondsSinceEpoch;
+      final aviso = _minAviso(estado.avisarCosecha, sembrado);
+      tx.update(ref, {
+        'semillas.${semilla.id}': quedan > 0 ? quedan : FieldValue.delete(),
+        'sembrado.${semilla.id}': ahora.millisecondsSinceEpoch,
+        'puestos.${lugar.name}': semilla.id,
+        if (aviso != null) 'avisarCosecha': Timestamp.fromDate(aviso),
+      });
+      return true;
+    });
+  }
 
   /// Recoge lo que creció en el huerto: va a la despensa y la semilla se
   /// consume. Devuelve lo que recogieron, o null si ya lo había recogido la
@@ -860,25 +869,19 @@ class PescaditosService {
       _estado(coupleId).update({'propuesta': FieldValue.delete()});
 
   /// Abre un regalo sorpresa: deja de estar envuelto y se pone en la
-  /// casita (la comida se sirve, la semilla se siembra y la ropita se le
-  /// pone al gatito que eligió quien lo regaló).
+  /// casita (la comida se sirve, la semilla queda en el inventario y la
+  /// ropita se le pone al gatito que eligió quien lo regaló).
   Future<void> abrirRegalo(String coupleId, Cosa cosa, Regalo regalo) async {
     final ref = _estado(coupleId);
     await Db.instance.runTransaction((tx) async {
       final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
-      final ahora = DateTime.now();
       final cambios = <String, Object?>{
         'regalos.${cosa.id}': FieldValue.delete(),
       };
       if (cosa.esComida) {
         cambios['puestos.${Lugar.comida.name}'] = cosa.id;
       } else if (cosa.semilla) {
-        final sembrado = Map<String, int>.of(estado.sembrado)
-          ..[cosa.id] = ahora.millisecondsSinceEpoch;
-        final aviso = _minAviso(estado.avisarCosecha, sembrado);
-        cambios['sembrado.${cosa.id}'] = ahora.millisecondsSinceEpoch;
-        if (aviso != null) cambios['avisarCosecha'] = Timestamp.fromDate(aviso);
-        if (cosa.lugar case final l?) cambios['puestos.${l.name}'] = cosa.id;
+        cambios['semillas.${cosa.id}'] = estado.semillasDe(cosa) + 1;
       } else if (cosa.lugar case final l?) {
         cambios['puestos.${l.name}'] = cosa.id;
       }

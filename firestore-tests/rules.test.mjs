@@ -333,6 +333,8 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
   await no('la ropa con dueño va en un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropaDueno:'mono'},{merge:true}));
   await ok('A apunta cuántas porciones quedan', setDoc(doc(db('A'),'couples/c1/casita/estado'),{comidas:{comida_gaseosa_cola:1}},{merge:true}));
   await no('las porciones van en un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{comidas:'una'},{merge:true}));
+  await ok('A apunta cuántas semillas quedan', setDoc(doc(db('A'),'couples/c1/casita/estado'),{semillas:{tomatera:2}},{merge:true}));
+  await no('las semillas van en un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{semillas:'dos'},{merge:true}));
   await ok('A pone el aviso de cosecha', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarCosecha:new Date()},{merge:true}));
   await no('el aviso de cosecha es un timestamp', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarCosecha:'mañana'},{merge:true}));
   await ok('A pone su foto pixelada en el cuadro', setDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:Array(168).fill(4294967295)},{merge:true}));
