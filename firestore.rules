@@ -1321,13 +1321,15 @@ service cloud.firestore {
         allow create, update: if isMember(coupleId)
           && docId == 'estado'
           && request.resource.data.keys()
-               .hasOnly(['pescaditos', 'ultimoMov', 'tenemos', 'comidas', 'puestos', 'ropa',
-                         'ropaDueno', 'topes', 'foto', 'regalos', 'meta', 'ahorrado', 'aportes',
-                         'propuesta', 'pushSentFor', 'bebes', 'sembrado', 'avisarCosecha',
-                         'despensa', 'cocinado', 'reparto', 'cocinando', 'libro'])
+               .hasOnly(['pescaditos', 'ultimoMov', 'tenemos', 'comidas', 'semillas', 'puestos',
+                         'ropa', 'ropaDueno', 'topes', 'foto', 'regalos', 'meta', 'ahorrado',
+                         'aportes', 'propuesta', 'pushSentFor', 'bebes', 'sembrado',
+                         'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro'])
           // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
           // qué gatito pertenece cada prenda nueva ({gorrito: naranja}).
           && request.resource.data.get('comidas', {}) is map
+          // Cuántas semillas quedan sin sembrar ({tomatera: 3}).
+          && request.resource.data.get('semillas', {}) is map
           && request.resource.data.get('ropaDueno', {}) is map
           // El Worker pone el aviso de cosecha como timestamp.
           && (!('avisarCosecha' in request.resource.data)

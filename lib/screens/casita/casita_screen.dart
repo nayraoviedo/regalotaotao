@@ -85,6 +85,7 @@ class CasitaScreen extends StatelessWidget {
           onNombrar: (bebe, nombre) =>
               servicio.nombrarBebe(coupleId, bebe, nombre),
           onRecoger: (semilla) => servicio.recoger(coupleId, semilla),
+          onPlantar: (semilla) => servicio.plantar(coupleId, semilla),
           onCocinar: (receta) => servicio.cocinar(coupleId, receta),
           onPonerEnOlla: partner == null
               ? null
@@ -133,6 +134,7 @@ class CasitaView extends StatefulWidget {
     this.onCartaSorpresa,
     this.onNombrar,
     this.onRecoger,
+    this.onPlantar,
     this.onCocinar,
     this.onPonerEnOlla,
     this.onPicar,
@@ -188,6 +190,9 @@ class CasitaView extends StatefulWidget {
 
   /// Recoger lo que creció en el huerto (va a la despensa).
   final Future<Ingrediente?> Function(Cosa semilla)? onRecoger;
+
+  /// Sembrar una semilla del inventario.
+  final Future<bool> Function(Cosa semilla)? onPlantar;
 
   /// Cocinar una receta con lo de la despensa.
   final Future<bool> Function(Receta receta)? onCocinar;
@@ -473,6 +478,24 @@ class _CasitaViewState extends State<CasitaView> {
     };
   }
 
+  Future<void> _plantar(Cosa semilla) async {
+    final sembrar = widget.onPlantar;
+    if (sembrar == null) return;
+    setState(() => _ocupado = true);
+    try {
+      final listo = await sembrar(semilla);
+      _aviso(
+        listo
+            ? '¡Sembraron ${semilla.nombre.toLowerCase()}!'
+            : 'No hay semilla o la parcela está ocupada.',
+      );
+    } catch (_) {
+      _aviso('No se pudo sembrar. Prueba otra vez.');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
   Future<void> _recoger(Cosa semilla) async {
     setState(() => _ocupado = true);
     try {
@@ -680,6 +703,18 @@ class _CasitaViewState extends State<CasitaView> {
         !cosa.aLaVenta(_hoy, inicioPareja: widget.inicioPareja)) {
       _aviso('${cosa.nombre} solo se vende en ${cosa.fiestasTexto}');
       return;
+    }
+    // Las semillas se siembran si hay inventario; si no, se compran.
+    if (cosa.semilla && !_estado.envuelto(cosa)) {
+      if (_estado.sembrado.containsKey(cosa.id)) {
+        _aviso('Ya hay una sembrada. Recógela antes de poner otra.');
+        return;
+      }
+      if (_estado.semillasDe(cosa) > 0) return _plantar(cosa);
+      if (!_estado.tiene(cosa) && _estado.metaCosa?.id == cosa.id) {
+        return _comprarMeta(cosa);
+      }
+      return _comprar(cosa);
     }
     // La meta de la alcancía se compra juntos, cuando está llena.
     if (!_estado.tiene(cosa) && _estado.metaCosa?.id == cosa.id) {
@@ -1928,6 +1963,11 @@ class _Vitrina extends StatelessWidget {
                 child: _Articulo(
                   cosa: cosa,
                   tiene: estado.tiene(cosa),
+                  unidades: estado.unidadesDe(cosa),
+                  agotada:
+                      estado.comidas.containsKey(cosa.id) &&
+                      estado.comidas[cosa.id] == 0,
+                  sembrada: estado.sembrado.containsKey(cosa.id),
                   enUso: cosa.especial == Especial.tema
                       ? estado.tiene(cosa) &&
                             AppTheme.tema.value.clave == cosa.claveTema
@@ -1950,6 +1990,9 @@ class _Articulo extends StatelessWidget {
   const _Articulo({
     required this.cosa,
     required this.tiene,
+    required this.unidades,
+    required this.agotada,
+    required this.sembrada,
     required this.enUso,
     required this.alcanza,
     required this.capas,
@@ -1960,6 +2003,15 @@ class _Articulo extends StatelessWidget {
 
   final Cosa cosa;
   final bool tiene;
+
+  /// Unidades que quedan (comida o semillas). El resto es 0 o 1.
+  final int unidades;
+
+  /// Ya la compraron y se quedaron sin unidades.
+  final bool agotada;
+
+  /// Hay una semilla de este tipo creciendo en su parcela.
+  final bool sembrada;
   final bool enUso;
 
   /// Es un regalo sorpresa que todavía no abren.
@@ -1972,12 +2024,7 @@ class _Articulo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget pie;
-    if (!tiene) {
-      pie = Opacity(
-        opacity: alcanza ? 1 : 0.45,
-        child: Pescaditos(cosa.precio, tamano: 13, color: AppTheme.azul),
-      );
-    } else if (envuelto) {
+    if (envuelto) {
       pie = TextoDoodle(
         'Envuelto 🎁',
         style: TextStyle(
@@ -1985,6 +2032,55 @@ class _Articulo extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: AppTheme.azul,
         ),
+      );
+    } else if (sembrada) {
+      pie = TextoDoodle(
+        'Sembrada ✓',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: const Color(0xFF3F8A5A),
+        ),
+      );
+    } else if (cosa.esComida && unidades > 0) {
+      pie = TextoDoodle(
+        'x$unidades',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppTheme.azul,
+        ),
+      );
+    } else if (cosa.semilla && unidades > 0) {
+      pie = TextoDoodle(
+        'Sembrar x$unidades',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppTheme.azul,
+        ),
+      );
+    } else if (agotada) {
+      pie = Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          TextoDoodle(
+            'Agotada',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.gris,
+            ),
+          ),
+          Pescaditos(cosa.precio, tamano: 13, color: AppTheme.azul),
+        ],
+      );
+    } else if (!tiene) {
+      pie = Opacity(
+        opacity: alcanza ? 1 : 0.45,
+        child: Pescaditos(cosa.precio, tamano: 13, color: AppTheme.azul),
       );
     } else {
       pie = TextoDoodle(
