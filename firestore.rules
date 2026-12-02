@@ -701,6 +701,8 @@ service cloud.firestore {
         }
         allow read: if isMember(coupleId);
         allow create, update: if isMember(coupleId) && giroValido();
+        // Al quitar una peli se limpia el giro si la contenía.
+        allow delete: if isMember(coupleId);
       }
 
       // Música juntos: una sola sala por pareja (musica/sala) con la

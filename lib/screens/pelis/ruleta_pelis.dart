@@ -28,53 +28,66 @@ Future<void> showRuleta(
   required String partnerName,
   required List<Peli> pelis,
   required ValueChanged<Peli> onVer,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  backgroundColor: AppTheme.crema,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-  ),
-  builder: (sheet) => StreamBuilder<GiroRuleta?>(
-    stream: PelisService.instance.watchRuleta(coupleId),
-    builder: (sheet, snap) => RuletaPelis(
-      opciones: opcionesRuleta(pelis),
-      vigentes: {
-        for (final p in pelis)
-          if (p.estado != EstadoPeli.vista) p.id,
-      },
-      giro: snap.data,
-      cargando: snap.connectionState == ConnectionState.waiting,
-      miUid: uid,
-      partnerName: partnerName,
-      onGirar: (g) async {
-        try {
-          await PelisService.instance.girar(coupleId, g);
-        } catch (_) {
-          if (sheet.mounted) {
-            ScaffoldMessenger.of(sheet).showSnackBar(
-              const SnackBar(
-                content: Text('No se pudo compartir el giro con tu pareja'),
-              ),
-            );
-          }
-        }
-      },
-      onVer: (id) {
-        final p = pelis.where((p) => p.id == id).firstOrNull;
-        if (p == null) {
-          ScaffoldMessenger.of(sheet).showSnackBar(
-            const SnackBar(content: Text('Esa ya no está en su lista')),
-          );
-          return;
-        }
-        Navigator.of(sheet).pop();
-        onVer(p);
+  Stream<List<Peli>>? cambios,
+}) {
+  final giros = PelisService.instance.watchRuleta(coupleId);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: AppTheme.crema,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (sheet) => StreamBuilder<List<Peli>>(
+      stream: cambios,
+      initialData: pelis,
+      builder: (sheet, lista) {
+        final actuales = lista.data ?? pelis;
+        return StreamBuilder<GiroRuleta?>(
+          stream: giros,
+          builder: (sheet, snap) => RuletaPelis(
+            opciones: opcionesRuleta(actuales),
+            vigentes: {
+              for (final p in actuales)
+                if (p.estado != EstadoPeli.vista) p.id,
+            },
+            giro: snap.data,
+            cargando: snap.connectionState == ConnectionState.waiting,
+            miUid: uid,
+            partnerName: partnerName,
+            onGirar: (g) async {
+              try {
+                await PelisService.instance.girar(coupleId, g);
+              } catch (_) {
+                if (sheet.mounted) {
+                  ScaffoldMessenger.of(sheet).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'No se pudo compartir el giro con tu pareja',
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+            onVer: (id) {
+              final p = actuales.where((p) => p.id == id).firstOrNull;
+              if (p == null) {
+                ScaffoldMessenger.of(sheet).showSnackBar(
+                  const SnackBar(content: Text('Esa ya no está en su lista')),
+                );
+                return;
+              }
+              Navigator.of(sheet).pop();
+              onVer(p);
+            },
+          ),
+        );
       },
     ),
-  ),
-);
+  );
+}
 
 /// La ruleta (sin Firebase). Muestra el último [giro] de los dos: si es
 /// nuevo (lo acaba de girar tu pareja), gira hasta caer en el mismo.
@@ -158,7 +171,19 @@ class _RuletaPelisState extends State<RuletaPelis>
   void didUpdateWidget(RuletaPelis old) {
     super.didUpdateWidget(old);
     final g = widget.giro;
-    if (g != null && g.token != _visto) _recibir(g, alAbrir: false);
+    if (g != null && g.token != _visto) {
+      _recibir(g, alAbrir: false);
+    }
+    final mostrado = _mostrado;
+    if (mostrado != null && !_sigueVigente(mostrado)) {
+      _ctrl.stop();
+      _mostrado = null;
+      _resultado = false;
+    }
+    if (_mostrado == null && !_ctrl.isAnimating) {
+      _rueda = [for (final p in widget.opciones) OpcionRuleta.de(p)];
+      _desde = _hasta = -math.pi / math.max(_rueda.length, 1);
+    }
   }
 
   @override
@@ -182,9 +207,9 @@ class _RuletaPelisState extends State<RuletaPelis>
 
   void _recibir(GiroRuleta g, {required bool alAbrir}) {
     _visto = g.token;
-    // Al abrir, un giro viejo con algo ya borrado se ignora: la rueda queda
-    // con lo que hay ahora y se puede volver a girar.
-    if (alAbrir && !_sigueVigente(g)) return;
+    // Un giro con algo ya borrado o ya visto se ignora, al abrir y en vivo:
+    // la rueda queda con lo que hay ahora y se puede volver a girar.
+    if (!_sigueVigente(g)) return;
     final ahora = (widget.ahora ?? DateTime.now)();
     final reciente =
         g.cuando == null ||
@@ -212,9 +237,17 @@ class _RuletaPelisState extends State<RuletaPelis>
     _desde = actual;
     _hasta = actual + 5 * 2 * math.pi + delta;
     _ctrl.forward(from: 0).whenComplete(() {
-      if (mounted && identical(_mostrado, g)) {
+      if (!mounted || !identical(_mostrado, g)) return;
+      if (_sigueVigente(g)) {
         setState(() => _resultado = true);
+        return;
       }
+      setState(() {
+        _mostrado = null;
+        _resultado = false;
+        _rueda = [for (final p in widget.opciones) OpcionRuleta.de(p)];
+        _desde = _hasta = -math.pi / math.max(_rueda.length, 1);
+      });
     });
   }
 

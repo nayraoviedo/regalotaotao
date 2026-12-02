@@ -452,6 +452,185 @@ void main() {
       expect(find.text('Tao giró y toca: Chihiro'), findsOneWidget);
     });
 
+    testWidgets(
+      'un giro guardado con una peli borrada no se muestra al abrir',
+      (t) async {
+        final ahora = DateTime(2026, 11, 27, 10);
+        await t.pumpWidget(
+          app(
+            Scaffold(
+              body: RuletaPelis(
+                opciones: [
+                  peli(id: '1'),
+                  peli(id: '2'),
+                ],
+                vigentes: {'1', '2'},
+                giro: GiroRuleta(
+                  por: 'b',
+                  opciones: const [
+                    OpcionRuleta('borrada', 'Borrada'),
+                    OpcionRuleta('1', 'Uno'),
+                  ],
+                  elegida: 0,
+                  jitter: 0,
+                  token: 't0',
+                  cuando: ahora,
+                ),
+                miUid: 'a',
+                ahora: () => ahora,
+                onGirar: (_) async {},
+                onVer: (_) {},
+              ),
+            ),
+          ),
+        );
+        expect(find.textContaining('Hoy toca'), findsNothing);
+        expect(find.textContaining('giró y toca'), findsNothing);
+        expect(find.text('Girar la ruleta'), findsOneWidget);
+      },
+    );
+
+    testWidgets('un giro que llega en vivo con una peli borrada no gira', (
+      t,
+    ) async {
+      final ahora = DateTime(2026, 11, 27, 10);
+      Widget ruleta(GiroRuleta? g) => app(
+        Scaffold(
+          body: RuletaPelis(
+            opciones: [
+              peli(id: '1'),
+              peli(id: '2'),
+            ],
+            vigentes: {'1', '2'},
+            giro: g,
+            miUid: 'a',
+            partnerName: 'Tao',
+            ahora: () => ahora,
+            onGirar: (_) async {},
+            onVer: (_) {},
+          ),
+        ),
+      );
+      await t.pumpWidget(ruleta(null));
+      final giro = GiroRuleta(
+        por: 'b',
+        opciones: const [
+          OpcionRuleta('borrada', 'Borrada'),
+          OpcionRuleta('1', 'Uno'),
+        ],
+        elegida: 0,
+        jitter: 0,
+        token: 't1',
+        cuando: ahora,
+      );
+      await t.pumpWidget(ruleta(giro));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Hoy toca'), findsNothing);
+      expect(find.textContaining('giró y toca'), findsNothing);
+      expect(find.text('Girar la ruleta'), findsOneWidget);
+    });
+
+    testWidgets('un giro con una peli que ya vieron no se muestra', (t) async {
+      final ahora = DateTime(2026, 11, 27, 10);
+      await t.pumpWidget(
+        app(
+          Scaffold(
+            body: RuletaPelis(
+              opciones: [peli(id: '1')],
+              vigentes: {'1'},
+              giro: GiroRuleta(
+                por: 'a',
+                opciones: const [
+                  OpcionRuleta('1', 'Uno'),
+                  OpcionRuleta('2', 'Ya vista'),
+                ],
+                elegida: 1,
+                jitter: 0,
+                token: 't2',
+                cuando: ahora.subtract(const Duration(hours: 3)),
+              ),
+              miUid: 'a',
+              ahora: () => ahora,
+              onGirar: (_) async {},
+              onVer: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.textContaining('Hoy toca'), findsNothing);
+      expect(find.textContaining('giró y toca'), findsNothing);
+    });
+
+    testWidgets('un giro válido de dos pelis sigue girando', (t) async {
+      final ahora = DateTime(2026, 11, 27, 10);
+      Widget ruleta(GiroRuleta? g) => app(
+        Scaffold(
+          body: RuletaPelis(
+            opciones: [
+              peli(id: '1'),
+              peli(id: '2'),
+            ],
+            vigentes: {'1', '2'},
+            giro: g,
+            miUid: 'a',
+            partnerName: 'Tao',
+            ahora: () => ahora,
+            onGirar: (_) async {},
+            onVer: (_) {},
+          ),
+        ),
+      );
+      await t.pumpWidget(ruleta(null));
+      final giro = GiroRuleta(
+        por: 'b',
+        opciones: const [OpcionRuleta('1', 'Uno'), OpcionRuleta('2', 'Dos')],
+        elegida: 1,
+        jitter: 0,
+        token: 't3',
+        cuando: ahora,
+      );
+      await t.pumpWidget(ruleta(giro));
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.text('¡Tao está girando la ruleta!'), findsOneWidget);
+      await t.pumpAndSettle();
+      expect(find.text('Tao giró y toca: Dos'), findsOneWidget);
+    });
+
+    testWidgets('si borran una peli, su resultado desaparece de la ruleta', (
+      t,
+    ) async {
+      final ahora = DateTime(2026, 11, 27, 10);
+      final giro = GiroRuleta(
+        por: 'a',
+        opciones: const [OpcionRuleta('1', 'Uno'), OpcionRuleta('2', 'Dos')],
+        elegida: 0,
+        jitter: 0,
+        token: 't4',
+        cuando: ahora.subtract(const Duration(hours: 3)),
+      );
+      Widget ruleta(Set<String> vigentes) => app(
+        Scaffold(
+          body: RuletaPelis(
+            opciones: [
+              peli(id: '1'),
+              peli(id: '2'),
+            ],
+            vigentes: vigentes,
+            giro: giro,
+            miUid: 'a',
+            ahora: () => ahora,
+            onGirar: (_) async {},
+            onVer: (_) {},
+          ),
+        ),
+      );
+      await t.pumpWidget(ruleta({'1', '2'}));
+      expect(find.text('Hoy toca: Uno'), findsOneWidget);
+      await t.pumpWidget(ruleta({'2'}));
+      expect(find.text('Hoy toca: Uno'), findsNothing);
+      expect(find.text('Girar la ruleta'), findsOneWidget);
+    });
+
     testWidgets('un giro viejo se muestra quieto con su resultado', (t) async {
       final ahora = DateTime(2026, 11, 27, 10);
       await t.pumpWidget(

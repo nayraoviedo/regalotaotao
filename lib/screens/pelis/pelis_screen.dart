@@ -78,6 +78,7 @@ class _PelisScreenState extends State<PelisScreen> {
           uid: widget.uid,
           partnerName: widget.partnerName,
           pelis: todas,
+          cambios: _svc.watchTodas(widget.coupleId),
           onVer: (p) => showDetallePeli(
             context,
             coupleId: widget.coupleId,
