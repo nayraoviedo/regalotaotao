@@ -329,6 +329,12 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
   await no('B no compra regalándose pescaditos', ganar('B','compra_cuadro_corazon',{tipo:'compra',cantidad:30,ref:'cuadro_corazon'},115,{tenemos:['cuadro_corazon']}));
   await ok('B compra un cuadro con los pescaditos de los dos', ganar('B','compra_cuadro_corazon',{tipo:'compra',cantidad:-30,ref:'cuadro_corazon'},55,{tenemos:['cuadro_corazon'],puestos:{cuadro:'cuadro_corazon'}}));
   await ok('A le pone un corbatín al gatito naranja', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropa:{naranja:{cuello:'mono'}}},{merge:true}));
+  await ok('A dice que el corbatín es del naranja', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropaDueno:{mono:'naranja'}},{merge:true}));
+  await no('la ropa con dueño va en un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropaDueno:'mono'},{merge:true}));
+  await ok('A apunta cuántas porciones quedan', setDoc(doc(db('A'),'couples/c1/casita/estado'),{comidas:{comida_gaseosa_cola:1}},{merge:true}));
+  await no('las porciones van en un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{comidas:'una'},{merge:true}));
+  await ok('A pone el aviso de cosecha', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarCosecha:new Date()},{merge:true}));
+  await no('el aviso de cosecha es un timestamp', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarCosecha:'mañana'},{merge:true}));
   await ok('A pone su foto pixelada en el cuadro', setDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:Array(168).fill(4294967295)},{merge:true}));
   await no('la foto tiene que ser de 14 × 12', setDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:Array(5000).fill(1)},{merge:true}));
   await ok('A quita la foto', updateDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:deleteField()}));
@@ -400,6 +406,7 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
     await no('la caja no sale más barata', ganar('B','reparto_2026-11-23',{tipo:'reparto',cantidad:-10,ref:'2026-11-23'},hay-10,{reparto:'2026-11-23'}));
     await no('el pago es de la semana que reciben', ganar('B','reparto_2026-11-16',{tipo:'reparto',cantidad:-60,ref:'2026-11-16'},hay-60,{reparto:'2026-11-23'}));
     await ok('pagan 60 y reciben la caja del repartidor', ganar('B','reparto_2026-11-23',{tipo:'reparto',cantidad:-60,ref:'2026-11-23'},hay-60,{reparto:'2026-11-23',despensa:{sal:4,leche:4,queso:5}}));
+    await ok('B compra comida con id de compra repetible', ganar('B','compra_comida_gaseosa_cola_123',{tipo:'compra',cantidad:-15,ref:'comida_gaseosa_cola'},hay-75,{tenemos:['cuadro_corazon','sofa_azul','sofa_rosa','comida_gaseosa_cola'],comidas:{comida_gaseosa_cola:1}}));
     await no('la misma semana no se paga dos veces', ganar('A','reparto_2026-11-23',{tipo:'reparto',cantidad:-60,ref:'2026-11-23'},hay-120,{reparto:'2026-11-23'}));
   }
   await no('la semana del repartidor es un texto', setDoc(doc(db('A'),'couples/c1/casita/estado'),{reparto:20261123},{merge:true}));

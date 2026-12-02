@@ -1321,9 +1321,17 @@ service cloud.firestore {
         allow create, update: if isMember(coupleId)
           && docId == 'estado'
           && request.resource.data.keys()
-               .hasOnly(['pescaditos', 'ultimoMov', 'tenemos', 'puestos', 'ropa', 'topes', 'foto',
-                         'regalos', 'meta', 'ahorrado', 'aportes', 'propuesta', 'pushSentFor', 'bebes',
-                         'sembrado', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro'])
+               .hasOnly(['pescaditos', 'ultimoMov', 'tenemos', 'comidas', 'puestos', 'ropa',
+                         'ropaDueno', 'topes', 'foto', 'regalos', 'meta', 'ahorrado', 'aportes',
+                         'propuesta', 'pushSentFor', 'bebes', 'sembrado', 'avisarCosecha',
+                         'despensa', 'cocinado', 'reparto', 'cocinando', 'libro'])
+          // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
+          // qué gatito pertenece cada prenda nueva ({gorrito: naranja}).
+          && request.resource.data.get('comidas', {}) is map
+          && request.resource.data.get('ropaDueno', {}) is map
+          // El Worker pone el aviso de cosecha como timestamp.
+          && (!('avisarCosecha' in request.resource.data)
+              || request.resource.data.avisarCosecha is timestamp)
           // Cuándo se sembró cada semilla: {cosa: milisegundos}.
           && request.resource.data.get('sembrado', {}) is map
           // Lo recogido del huerto ({tomate: 3}) y lo último que cocinaron
@@ -1506,7 +1514,8 @@ service cloud.firestore {
         function compra(d) {
           return d.tipo == 'compra'
             && d.ref is string
-            && movId == 'compra_' + d.ref
+            && (movId == 'compra_' + d.ref
+                || movId.matches('compra_' + d.ref + '_[A-Za-z0-9_]+'))
             && d.cantidad is int && d.cantidad < 0
             // Cada uno compra lo que quiere; pedirle el sí a la pareja es
             // opcional (lo decide quien compra en la app).

@@ -906,6 +906,8 @@ export async function cronRecordatorios(env, ahora = Date.now()) {
       buscar: fs.buscarVencidos,
       leer: fs.get,
       limpiar: (path, updateTime) => fs.setNull(path, "avisarEn", updateTime),
+      avanzarCosecha: (path, valor, updateTime) =>
+        fs.setTimestamp(path, "avisarCosecha", valor, updateTime),
       enviar: (uid, msg) => pushToUser(sa, fs, uid, msg),
     },
     ahora,
@@ -1047,6 +1049,28 @@ function firestore(sa) {
       throw new Error(`Firestore commit ${path}: ${res.status} ${text}`);
     },
 
+    // Pone un timestamp (o lo deja en null) si el documento no cambió.
+    async setTimestamp(path, field, value, updateTime) {
+      const res = await commit([
+        {
+          update: {
+            name: `${root}/${path}`,
+            fields: {
+              [field]: value == null
+                ? { nullValue: null }
+                : { timestampValue: value },
+            },
+          },
+          updateMask: { fieldPaths: [field] },
+          currentDocument: { updateTime },
+        },
+      ]);
+      if (res.ok) return true;
+      const text = await res.text();
+      if (/FAILED_PRECONDITION|ABORTED|NOT_FOUND/.test(text)) return false;
+      throw new Error(`Firestore commit ${path}: ${res.status} ${text}`);
+    },
+
     // Como setField, pero deja el campo en null.
     async setNull(path, field, updateTime) {
       const res = await commit([
@@ -1062,9 +1086,11 @@ function firestore(sa) {
       throw new Error(`Firestore commit ${path}: ${res.status} ${text}`);
     },
 
-    // Notas de cualquier pareja o usuario cuyo `avisarEn` ya pasó.
-    // Necesita el índice de grupo de colecciones de firestore.indexes.json.
+    // Notas de cualquier pareja o usuario cuyo `avisarEn` ya pasó (la
+    // casita usa `avisarCosecha`). Necesita el índice de grupo de
+    // colecciones de firestore.indexes.json.
     async buscarVencidos(coleccion, hastaIso, limite) {
+      const campo = coleccion === "casita" ? "avisarCosecha" : "avisarEn";
       const res = await fetch(`${base}:runQuery`, {
         method: "POST",
         headers: await headers(),
@@ -1073,7 +1099,7 @@ function firestore(sa) {
             from: [{ collectionId: coleccion, allDescendants: true }],
             where: {
               fieldFilter: {
-                field: { fieldPath: "avisarEn" },
+                field: { fieldPath: campo },
                 op: "LESS_THAN_OR_EQUAL",
                 value: { timestampValue: hastaIso },
               },

@@ -55,18 +55,25 @@ class CasitaScreen extends StatelessWidget {
           partner: partner,
           inicioPareja: inicioPareja,
           cuartoInicial: cuartoInicial,
-          onComprar: (cosa, gatito) =>
-              servicio.comprar(coupleId, me.uid, cosa, gatito: gatito),
+          onComprar: (cosa, gatito, {compraId}) => servicio.comprar(
+            coupleId,
+            me.uid,
+            cosa,
+            gatito: gatito,
+            compraId: compraId,
+          ),
           onPoner: (lugar, cosa) => servicio.poner(coupleId, lugar, cosa),
           onVestir: (gatito, parte, cosa) =>
               servicio.vestir(coupleId, gatito, parte, cosa),
           onFoto: (foto) => servicio.ponerFoto(coupleId, foto),
-          onRegalar: (cosa, gatito, mensaje) => servicio.comprar(
+          onRegalar: (cosa, gatito, mensaje, {compraId}) => servicio.comprar(
             coupleId,
             me.uid,
             cosa,
             regalo: Regalo(de: me.uid, mensaje: mensaje, gatito: gatito),
+            compraId: compraId,
           ),
+          onComer: (comida) => servicio.comer(coupleId, comida),
           onAbrirRegalo: (cosa, regalo) =>
               servicio.abrirRegalo(coupleId, cosa, regalo),
           onMeta: (cosa) => servicio.ponerMeta(coupleId, cosa),
@@ -115,6 +122,7 @@ class CasitaView extends StatefulWidget {
     required this.onPoner,
     required this.onVestir,
     this.onFoto,
+    this.onComer,
     this.onRegalar,
     this.onAbrirRegalo,
     this.onMeta,
@@ -140,15 +148,24 @@ class CasitaView extends StatefulWidget {
   final List<Movimiento> movimientos;
   final AppUser me;
   final AppUser? partner;
-  final Future<void> Function(Cosa cosa, String? gatito) onComprar;
+  final Future<void> Function(Cosa cosa, String? gatito, {String? compraId})
+  onComprar;
   final Future<void> Function(Lugar lugar, Cosa? cosa) onPoner;
   final Future<void> Function(String gatito, Parte parte, Cosa? cosa) onVestir;
 
   /// Guarda (o quita, con `null`) su foto pixelada del cuadro.
   final Future<void> Function(List<int>? foto)? onFoto;
 
+  /// Le da de comer [comida] a los gatitos (gasta una porción).
+  final Future<void> Function(Cosa comida)? onComer;
+
   /// Compra algo como regalo sorpresa para la pareja.
-  final Future<void> Function(Cosa cosa, String? gatito, String mensaje)?
+  final Future<void> Function(
+    Cosa cosa,
+    String? gatito,
+    String mensaje, {
+    String? compraId,
+  })?
   onRegalar;
   final Future<void> Function(Cosa cosa, Regalo regalo)? onAbrirRegalo;
 
@@ -397,6 +414,11 @@ class _CasitaViewState extends State<CasitaView> {
                     ),
                   ),
                   title: Text(c.nombre),
+                  subtitle: Text(
+                    _estado.comidasDe(c) == 1
+                        ? 'Queda 1 porción'
+                        : 'Quedan ${_estado.comidasDe(c)} porciones',
+                  ),
                   onTap: () => Navigator.pop(context, c),
                 ),
             ],
@@ -410,6 +432,14 @@ class _CasitaViewState extends State<CasitaView> {
     _finDeComer = Timer(const Duration(seconds: 6), () {
       if (mounted) setState(() => _comiendo = null);
     });
+    try {
+      await widget.onComer?.call(elegida);
+    } catch (_) {
+      if (!mounted) return;
+      _finDeComer?.cancel();
+      setState(() => _comiendo = null);
+      _aviso('No se pudo dar de comer, intenta otra vez');
+    }
   }
 
   void _banar() {
@@ -700,7 +730,8 @@ class _CasitaViewState extends State<CasitaView> {
     final sePuedeJuntos = widget.onProponer != null && pareja != null;
     // Elegirlo para ahorrar juntos: cada uno pone pescaditos en la
     // alcancía y, cuando está llena, se pide el sí.
-    final sePuedeAhorrar = widget.onMeta != null && pareja != null;
+    final sePuedeAhorrar =
+        widget.onMeta != null && pareja != null && !cosa.esRopa;
     final reemplaza = switch (_estado.metaCosa) {
       final m? when m.id != cosa.id =>
         ' Reemplaza a ${m.nombre}; lo ahorrado se queda.',
@@ -800,7 +831,7 @@ class _CasitaViewState extends State<CasitaView> {
                       ),
                     ),
                 ],
-                if (cosa.esRopa) ...[
+                if (cosa.esRopa && modo != _ModoCompra.regalo) ...[
                   const SizedBox(height: 12),
                   const Text('¿Quién lo estrena?'),
                   const SizedBox(height: 6),
@@ -814,6 +845,13 @@ class _CasitaViewState extends State<CasitaView> {
                           onSelected: (_) => setDialog(() => gatito = g),
                         ),
                     ],
+                  ),
+                ],
+                if (cosa.esRopa && modo == _ModoCompra.regalo) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Va para ${_nombreGatito(suyo.id)}.',
+                    style: const TextStyle(color: AppTheme.gris, fontSize: 13),
                   ),
                 ],
               ],
@@ -840,6 +878,7 @@ class _CasitaViewState extends State<CasitaView> {
       ),
     );
     if (ok != true) return;
+    final compraId = DateTime.now().microsecondsSinceEpoch.toString();
     try {
       if (modo == _ModoCompra.ahorrar) {
         await widget.onMeta!(cosa);
@@ -852,11 +891,11 @@ class _CasitaViewState extends State<CasitaView> {
         return;
       }
       if (modo == _ModoCompra.regalo) {
-        await widget.onRegalar!(cosa, gatito, texto.trim());
+        await widget.onRegalar!(cosa, gatito, texto.trim(), compraId: compraId);
         _aviso('🎁 Listo: $pareja lo va a encontrar envuelto en la casita');
         return;
       }
-      await widget.onComprar(cosa, gatito);
+      await widget.onComprar(cosa, gatito, compraId: compraId);
       if (cosa.especial == Especial.tema) {
         await _usarTema(cosa);
         return;
@@ -981,15 +1020,6 @@ class _CasitaViewState extends State<CasitaView> {
       );
       return;
     }
-    if (pareja == null || widget.onProponer == null) {
-      // Sin pareja vinculada no hay a quién pedirle el sí.
-      try {
-        await widget.onComprar(cosa, null);
-      } catch (_) {
-        _aviso('No se pudo comprar, intenta otra vez');
-      }
-      return;
-    }
     if (_estado.pendiente case final p? when p.queCosa?.id == cosa.id) {
       if (p.de == widget.me.uid) {
         _aviso('Ya le pediste el sí a $pareja 🐟');
@@ -998,7 +1028,21 @@ class _CasitaViewState extends State<CasitaView> {
       }
       return;
     }
-    final (mio, _) = Gatito.dePareja(widget.me, widget.partner);
+    String? gatito;
+    if (cosa.esRopa) {
+      gatito = await _elegirDuenoRopa(cosa);
+      if (gatito == null || !mounted) return;
+    }
+    final compraId = DateTime.now().microsecondsSinceEpoch.toString();
+    if (pareja == null || widget.onProponer == null) {
+      // Sin pareja vinculada no hay a quién pedirle el sí.
+      try {
+        await widget.onComprar(cosa, gatito, compraId: compraId);
+      } catch (_) {
+        _aviso('No se pudo comprar, intenta otra vez');
+      }
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1021,12 +1065,31 @@ class _CasitaViewState extends State<CasitaView> {
     );
     if (ok != true) return;
     try {
-      await widget.onProponer!(cosa, cosa.esRopa ? mio.id : null);
+      await widget.onProponer!(cosa, gatito);
       _aviso('Le avisamos a $pareja para que te dé el sí 🐟');
     } catch (_) {
       _aviso('No se pudo avisar, intenta otra vez');
     }
   }
+
+  /// Para las metas viejas de ropa: la prenda es de un solo gatito.
+  Future<String?> _elegirDuenoRopa(Cosa cosa) => showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('¿Para quién es ${cosa.nombre}?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final g in const ['naranja', 'blanco'])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_nombreGatito(g)),
+              onTap: () => Navigator.pop(context, g),
+            ),
+        ],
+      ),
+    ),
+  );
 
   /// Dejar de ahorrar para [meta]: lo ahorrado vuelve a quedar libre.
   Future<void> _quitarMeta(Cosa meta) async {
@@ -1034,19 +1097,29 @@ class _CasitaViewState extends State<CasitaView> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text('¿Dejar de ahorrar para ${meta.nombre}?'),
+          title: Text(
+            meta.esRopa
+                ? '¿Cancelar la meta antigua de ${meta.nombre}?'
+                : '¿Dejar de ahorrar para ${meta.nombre}?',
+          ),
           content: Text(
-            'Los ${_estado.ahorrado} pescaditos de la alcancía vuelven al '
-            'monedero de los dos.',
+            meta.esRopa
+                ? 'Ya no se puede seguir ahorrando para ropa. Los '
+                      '${_estado.ahorrado} pescaditos vuelven al monedero '
+                      'de los dos.'
+                : 'Los ${_estado.ahorrado} pescaditos de la alcancía vuelven '
+                      'al monedero de los dos.',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Seguir ahorrando'),
+              child: Text(meta.esRopa ? 'Dejarla ahí' : 'Seguir ahorrando'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Sí, vaciarla'),
+              child: Text(
+                meta.esRopa ? 'Cancelar y recuperar' : 'Sí, vaciarla',
+              ),
             ),
           ],
         ),
@@ -1138,7 +1211,7 @@ class _CasitaViewState extends State<CasitaView> {
   /// No alcanza: ofrece ahorrar juntos para eso en la alcancía.
   Future<void> _faltan(Cosa cosa) async {
     final faltan = cosa.precio - _estado.libres;
-    if (widget.onMeta == null || _estado.meta == cosa.id) {
+    if (widget.onMeta == null || _estado.meta == cosa.id || cosa.esRopa) {
       _aviso(
         'Les faltan $faltan pescaditos para ${cosa.nombre}. '
         '¡Sigan respondiendo y haciendo pomodoros!',
@@ -1218,6 +1291,10 @@ class _CasitaViewState extends State<CasitaView> {
                 Builder(
                   builder: (context) {
                     final lleva = _estado.prenda(g, parte)?.id == cosa.id;
+                    final dueno = _estado.duenoDe(cosa);
+                    if (!lleva && dueno != null && dueno != g) {
+                      return const SizedBox.shrink();
+                    }
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: SizedBox(
@@ -1480,7 +1557,9 @@ class _CasitaViewState extends State<CasitaView> {
                       : '${_nombreDe(p.de)} te pide el sí',
                 _ => null,
               },
-              onPoner: widget.onAportar == null ? null : _aportar,
+              onPoner: meta.esRopa || widget.onAportar == null
+                  ? null
+                  : _aportar,
               onComprar: () => _comprarMeta(meta),
               onQuitar: () => _quitarMeta(meta),
             ),
@@ -2273,6 +2352,7 @@ class Alcancia extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final listo = ahorrado >= meta.precio;
+    final vieja = meta.esRopa;
     final avance = (ahorrado / meta.precio).clamp(0.0, 1.0);
     final detalle = [for (final (nombre, n) in aportes) '$nombre $n']
         .join(' · ');
@@ -2295,7 +2375,11 @@ class Alcancia extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      listo
+                      vieja
+                          ? listo
+                                ? '¡Meta antigua de ropa llena!'
+                                : 'Meta antigua de ropa: ${meta.nombre}'
+                          : listo
                           ? '¡La alcancía está llena para ${meta.nombre}!'
                           : 'Ahorrando juntos para ${meta.nombre}',
                       style: TextStyle(
@@ -2315,7 +2399,10 @@ class Alcancia extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      listo
+                      vieja && !listo
+                          ? 'Ya no se puede seguir ahorrando. Cancelar '
+                                'devuelve $ahorrado pescaditos.'
+                          : listo
                           ? 'Juntaron ${meta.precio} de ${meta.precio} pescaditos'
                           : 'Llevan ${ahorrado.clamp(0, meta.precio)} de '
                                 '${meta.precio}: faltan ${meta.precio - ahorrado}',
@@ -2337,7 +2424,9 @@ class Alcancia extends StatelessWidget {
               ),
               if (onQuitar != null)
                 IconButton(
-                  tooltip: 'Dejar de ahorrar para esto',
+                  tooltip: vieja
+                      ? 'Cancelar la meta antigua de ropa'
+                      : 'Dejar de ahorrar para esto',
                   onPressed: onQuitar,
                   icon: const Icon(Icons.close, size: 18, color: AppTheme.gris),
                 ),

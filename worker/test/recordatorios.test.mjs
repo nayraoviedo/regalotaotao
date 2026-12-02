@@ -19,8 +19,9 @@ function mundo(notas) {
   const limpias = new Set();
   const deps = {
     async buscar(col, hasta) {
+      const campo = col === "casita" ? "avisarCosecha" : "avisarEn";
       return Object.entries(docs)
-        .filter(([p, d]) => p.split("/")[2] === col && d.avisarEn && d.avisarEn <= hasta)
+        .filter(([p, d]) => p.split("/")[2] === col && d[campo] && d[campo] <= hasta)
         .map(([path, data]) => ({ path, data, updateTime: "t1" }));
     },
     async leer(path) {
@@ -30,6 +31,12 @@ function mundo(notas) {
       if (limpias.has(path)) return false;
       limpias.add(path);
       docs[path].avisarEn = null;
+      return true;
+    },
+    async avanzarCosecha(path, valor) {
+      if (limpias.has(path)) return false;
+      limpias.add(path);
+      docs[path].avisarCosecha = valor;
       return true;
     },
     async enviar(uid, msg) {
@@ -140,6 +147,31 @@ test("cápsula del tiempo: el día que se abre avisa a los dos", async () => {
     ["beto", "⏳ ¡Se abrió su cápsula del tiempo!", "«Nuestro primer año» ya se puede abrir. Ábranla juntos 💌"],
   ]);
   assert.equal(m.docs["couples/c1/capsulas/x"].avisarEn, null);
+});
+
+test("huerto: avisa cuando hay cosecha, reprograma la siguiente y no repite", async () => {
+  const dia = 24 * 60 * 60 * 1000;
+  const m = mundo({
+    "couples/c1/casita/estado": {
+      avisarCosecha: hace(1),
+      sembrado: {
+        tomates: AHORA - 2 * dia - 60000,
+        fresas: AHORA,
+      },
+    },
+  });
+  await revisarRecordatorios(m.deps, AHORA);
+  assert.deepEqual(m.sent, [
+    ["ana", "🌱 ¡Hay algo para cosechar!", "Su huerto ya tiene verduras listas. Entren a la casita a recogerlas."],
+    ["beto", "🌱 ¡Hay algo para cosechar!", "Su huerto ya tiene verduras listas. Entren a la casita a recogerlas."],
+  ]);
+  assert.equal(
+    m.docs["couples/c1/casita/estado"].avisarCosecha,
+    new Date(AHORA + 2 * dia).toISOString(),
+  );
+  m.sent.length = 0;
+  await revisarRecordatorios(m.deps, AHORA);
+  assert.deepEqual(m.sent, []);
 });
 
 test("pareja desvinculada: ni notas de los dos, ni cartas, ni cápsulas avisan", async () => {

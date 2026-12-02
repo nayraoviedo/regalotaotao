@@ -119,13 +119,14 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.endsWith(":runQuery")) {
     const q = JSON.parse(init.body).structuredQuery;
     const col = q.from[0].collectionId;
+    const campo = q.where.fieldFilter.field.fieldPath;
     const hasta = q.where.fieldFilter.value.timestampValue;
     const rows = Object.entries(docs)
-      .filter(([p, d]) => p.split("/").at(-2) === col && d.data.avisarEn && d.data.avisarEn <= hasta)
+      .filter(([p, d]) => p.split("/").at(-2) === col && d.data[campo] && d.data[campo] <= hasta)
       .map(([p, d]) => ({
         document: {
           name: prefix + p,
-          fields: Object.fromEntries(Object.entries(d.data).map(([k, v]) => [k, k === "avisarEn" ? { timestampValue: v } : enc(v)])),
+          fields: Object.fromEntries(Object.entries(d.data).map(([k, v]) => [k, k === campo ? { timestampValue: v } : enc(v)])),
           updateTime: d.updateTime,
         },
       }));
@@ -138,7 +139,9 @@ globalThis.fetch = async (url, init = {}) => {
       if (w.currentDocument && doc.updateTime !== w.currentDocument.updateTime) {
         return json(400, { error: { status: "FAILED_PRECONDITION" } });
       }
-      if (w.update) for (const [k, v] of Object.entries(w.update.fields)) doc.data[k] = "nullValue" in v ? null : v.stringValue;
+      if (w.update) for (const [k, v] of Object.entries(w.update.fields)) {
+        doc.data[k] = "nullValue" in v ? null : "timestampValue" in v ? v.timestampValue : v.stringValue;
+      }
       if (w.transform) {
         const t = w.transform.fieldTransforms[0];
         const drop = t.removeAllFromArray.values.map((v) => v.stringValue);
@@ -448,6 +451,32 @@ test("cron: manda los recordatorios de las notas a los dos", async () => {
   assert.ok(sent.every((m) => m.android.notification.sound === "maullido_alarma"));
   assert.equal(docs["couples/c1/notes/n1"].data.avisarEn, null);
   assert.deepEqual(docs["users/beto"].data.fcmTokens, ["tok-bueno"]);
+  sent = [];
+  assert.deepEqual(await cronRecordatorios(env, ahora), { enviados: 0, revisados: 0 });
+});
+
+test("cron: avisa la cosecha del huerto y reprograma la siguiente", async () => {
+  const ahora = Date.now();
+  const dia = 24 * 60 * 60 * 1000;
+  docs["couples/c1/casita/estado"].data.avisarCosecha = new Date(ahora - 30000).toISOString();
+  docs["couples/c1/casita/estado"].data.sembrado = {
+    tomatera: ahora - 2 * dia - 60000,
+    lechugas: ahora,
+  };
+  docs["users/ana"].data.fcmTokens = ["tok-ana"];
+  const r = await cronRecordatorios(env, ahora);
+  assert.deepEqual(r, { enviados: 2, revisados: 1 });
+  assert.deepEqual(
+    sent.map((m) => [m.token, m.notification.title, m.notification.body]).sort(),
+    [
+      ["tok-ana", "🌱 ¡Hay algo para cosechar!", "Su huerto ya tiene verduras listas. Entren a la casita a recogerlas."],
+      ["tok-bueno", "🌱 ¡Hay algo para cosechar!", "Su huerto ya tiene verduras listas. Entren a la casita a recogerlas."],
+    ],
+  );
+  assert.equal(
+    docs["couples/c1/casita/estado"].data.avisarCosecha,
+    new Date(ahora + 2 * dia).toISOString(),
+  );
   sent = [];
   assert.deepEqual(await cronRecordatorios(env, ahora), { enviados: 0, revisados: 0 });
 });

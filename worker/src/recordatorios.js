@@ -16,6 +16,10 @@
 //
 // Y las cápsulas del tiempo (couples/{c}/capsulas, `avisarEn` = el día que
 // se abren): a los dos, que ya pueden abrirla juntos.
+//
+// También el huerto de la casita (couples/{c}/casita/estado, con
+// `avisarCosecha`): cuando una semilla cumple sus dos días, avisa a los dos
+// y reprograma el campo para la siguiente cosecha futura (o lo borra).
 
 // Si el Worker estuvo apagado, un recordatorio de hace más de un día ya no
 // se manda (solo se limpia).
@@ -37,11 +41,12 @@ const POR_VUELTA = 40;
  */
 export async function revisarRecordatorios(deps, ahora = Date.now()) {
   const hasta = new Date(ahora).toISOString();
-  const [compartidas, privadas, cartas, capsulas] = await Promise.all([
+  const [compartidas, privadas, cartas, capsulas, casitas] = await Promise.all([
     deps.buscar("notes", hasta, POR_VUELTA),
     deps.buscar("privateNotes", hasta, POR_VUELTA),
     deps.buscar("letters", hasta, POR_VUELTA),
     deps.buscar("capsulas", hasta, POR_VUELTA),
+    deps.buscar("casita", hasta, POR_VUELTA),
   ]);
   const resumen = { enviados: 0, revisados: 0 };
   const todas = [
@@ -49,11 +54,14 @@ export async function revisarRecordatorios(deps, ahora = Date.now()) {
     ...privadas.map((n) => ({ ...n, privada: true })),
     ...cartas.map((n) => ({ ...n, carta: true })),
     ...capsulas.map((n) => ({ ...n, capsula: true })),
+    ...casitas.map((n) => ({ ...n, casita: true })),
   ];
   await Promise.all(
     todas.map(async (nota) => {
       try {
-        resumen.enviados += await (nota.capsula
+        resumen.enviados += await (nota.casita
+          ? avisarCosecha(deps, nota, ahora)
+          : nota.capsula
           ? avisarCapsula(deps, nota, ahora)
           : nota.carta
           ? avisarCarta(deps, nota, ahora)
@@ -65,6 +73,57 @@ export async function revisarRecordatorios(deps, ahora = Date.now()) {
     }),
   );
   return resumen;
+}
+
+// Cuándo toca la próxima cosecha futura, en milisegundos. Las semillas que
+// ya están listas no cuentan: este aviso ya se dio.
+function proximaCosechaMs(sembrado, ahora) {
+  const dosDias = 2 * 24 * 60 * 60 * 1000;
+  let menor = null;
+  for (const ms of Object.values(sembrado || {})) {
+    if (typeof ms !== "number") continue;
+    const t = ms + dosDias;
+    if (t > ahora && (menor === null || t < menor)) menor = t;
+  }
+  return menor;
+}
+
+async function avisarCosecha(deps, doc, ahora) {
+  const partes = doc.path.split("/");
+  if (
+    partes.length !== 4 ||
+    partes[0] !== "couples" ||
+    partes[2] !== "casita" ||
+    partes[3] !== "estado"
+  ) {
+    return 0;
+  }
+  const d = doc.data;
+  const cuando = Date.parse(d.avisarCosecha);
+  const proxima = proximaCosechaMs(d.sembrado, ahora);
+  // Primero se reprograma: si dos vueltas lo ven a la vez, solo una avisa.
+  if (
+    !(await deps.avanzarCosecha(
+      doc.path,
+      proxima == null ? null : new Date(proxima).toISOString(),
+      doc.updateTime,
+    ))
+  ) {
+    return 0;
+  }
+  if (!(ahora - cuando <= MUY_VIEJO_MS)) return 0;
+  const couple = (await deps.leer(`couples/${partes[1]}`))?.data;
+  if (!couple || couple.endedAt != null) return 0;
+  const members = couple.members || [];
+  let enviados = 0;
+  for (const uid of members) {
+    enviados += await deps.enviar(uid, {
+      title: "🌱 ¡Hay algo para cosechar!",
+      body: "Su huerto ya tiene verduras listas. Entren a la casita a recogerlas.",
+      canal: "notas",
+    });
+  }
+  return enviados;
 }
 
 async function avisar(deps, nota, ahora) {
