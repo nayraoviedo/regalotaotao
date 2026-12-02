@@ -205,6 +205,8 @@ await no('A no gira a nombre de B', setDoc(doc(db('A'),'couples/c1/ruleta/actual
 await no('no cae fuera de la ruleta', setDoc(doc(db('A'),'couples/c1/ruleta/actual'),{...giro,elegida:2}));
 await no('solo el doc actual', setDoc(doc(db('A'),'couples/c1/ruleta/otro'),giro));
 await no('C no ve la ruleta', getDoc(doc(db('C'),'couples/c1/ruleta/actual')));
+await no('C no borra la ruleta', deleteDoc(doc(db('C'),'couples/c1/ruleta/actual')));
+await ok('A borra la ruleta al quitar una peli', deleteDoc(doc(db('A'),'couples/c1/ruleta/actual')));
 await no('B no pone 0 estrellas', updateDoc(doc(db('B'),'couples/c1/bucketList/b1'),{'resenas.B':{estrellas:0,texto:''}}));
 await no('C no reseña', updateDoc(doc(db('C'),'couples/c1/bucketList/b1'),{'resenas.C':{estrellas:3,texto:''}}));
 await ok('A lo desmarca y las reseñas se quedan', updateDoc(doc(db('A'),'couples/c1/bucketList/b1'),{done:false}));

@@ -86,8 +86,19 @@ class PelisService {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-  Future<void> borrar(String coupleId, String id) =>
-      _col(coupleId).doc(id).delete();
+  /// Borra la peli. Si el último giro de la ruleta la tenía, también se
+  /// borra el giro para que no quede mostrando algo que ya no existe.
+  Future<void> borrar(String coupleId, String id) async {
+    final peliRef = _col(coupleId).doc(id);
+    final ruletaRef = _ruleta(coupleId);
+    await Db.instance.runTransaction((tx) async {
+      final giro = await tx.get(ruletaRef);
+      final opciones = (giro.data()?['opciones'] as List?) ?? const [];
+      final estabaEnLaRuleta = opciones.any((o) => o is Map && o['id'] == id);
+      tx.delete(peliRef);
+      if (estabaEnLaRuleta) tx.delete(ruletaRef);
+    });
+  }
 
   // ---- Ruleta compartida ----
   DocumentReference<Map<String, dynamic>> _ruleta(String coupleId) =>
