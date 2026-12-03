@@ -3446,6 +3446,7 @@ class EstadoCasita {
     DateTime? ahora,
     bool conGatitos = true,
     Cosa? comiendo,
+    Receta? platoComiendo,
   ]) {
     final bebes = bebesEn(cuarto, ahora);
     String dibujo(Cosa c) => switch (etapa(c, ahora)) {
@@ -3462,14 +3463,13 @@ class EstadoCasita {
     final enEsta = escena != null && cuartoDe(escena) == cuarto ? escena : null;
     // Con el botón de bañarlos, o en el bañito de la mañana.
     // Si les estás dando de comer, se despiertan y comen (ver [comiendo]).
+    final comen = comiendo != null || platoComiendo != null;
     final enLaTina =
-        comiendo == null &&
+        !comen &&
         (banando || enEsta == Escena.bano) &&
         conMuebles &&
         sePuedenBanar(cuarto);
-    final aqui = enLaTina || enEsta == Escena.siesta || comiendo != null
-        ? null
-        : enEsta;
+    final aqui = enLaTina || enEsta == Escena.siesta || comen ? null : enEsta;
     // A medianoche el blanco duerme solito.
     final soloBlanco =
         escena == Escena.medianoche &&
@@ -3477,7 +3477,7 @@ class EstadoCasita {
         dondeDuermen == cuarto;
     final duermen =
         !enLaTina &&
-        comiendo == null &&
+        !comen &&
         conMuebles &&
         (enEsta == Escena.siesta ||
             (aqui == null && (soloBlanco || this.duermen(cuarto, momento))));
@@ -3521,9 +3521,11 @@ class EstadoCasita {
             if (prenda(g, p) case final c?) c.assetRopa(g),
         ],
         if (aqui != null) ...capasEscena(aqui, tick, ahora!),
-        if (comiendo != null) ...[
+        if (comen) ...[
           Casita.asset('escena_comer_${tick % 4 < 2 ? 1 : 2}'),
-          comiendo.assetDelante,
+          // La comida comprada, o el plato que cocinaron (uno por gatito).
+          if (comiendo case final c?) c.assetDelante,
+          if (platoComiendo case final r?) Casita.asset('plato_${r.dibujo}'),
         ],
       ],
       // Los bebés pasean (o duermen) encima del piso: ver [PaseoBebe].
