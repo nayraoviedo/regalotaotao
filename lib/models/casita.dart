@@ -2860,6 +2860,7 @@ class EstadoCasita {
     this.despensa = const {},
     this.cocinado,
     this.cocinadoEn,
+    this.cocinadoServidoEn,
     this.reparto,
     this.olla,
     this.libro = const {},
@@ -2950,6 +2951,10 @@ class EstadoCasita {
   final Receta? cocinado;
   final int? cocinadoEn;
 
+  /// Cuándo les dieron ese plato a los gatitos (milisegundos), si ya se lo
+  /// dieron. Un plato nuevo (cocinadoEn mayor) vuelve a estar listo.
+  final int? cocinadoServidoEn;
+
   /// La última semana en que recibieron la caja del repartidor (el lunes,
   /// "yyyy-MM-dd"; ver [Repartidor.semana]).
   final String? reparto;
@@ -3006,6 +3011,17 @@ class EstadoCasita {
     final r = cocinado;
     final en = cocinadoEn;
     if (r == null || en == null || !r.comidas.contains(comida)) return null;
+    final hace = ahora.millisecondsSinceEpoch - en;
+    return hace >= 0 && hace < Receta.dura.inMilliseconds ? r : null;
+  }
+
+  /// El plato que cocinaron y todavía no les han dado a los gatitos (vale
+  /// durante [Receta.dura]), o null si no hay o ya se lo comieron.
+  Receta? platoParaDar(DateTime ahora) {
+    final r = cocinado;
+    final en = cocinadoEn;
+    if (r == null || en == null) return null;
+    if (cocinadoServidoEn case final s? when s >= en) return null;
     final hace = ahora.millisecondsSinceEpoch - en;
     return hace >= 0 && hace < Receta.dura.inMilliseconds ? r : null;
   }
@@ -3178,6 +3194,10 @@ class EstadoCasita {
       },
       cocinadoEn: switch (d['cocinado']) {
         {'en': final num en} => en.toInt(),
+        _ => null,
+      },
+      cocinadoServidoEn: switch (d['cocinado']) {
+        {'servidoEn': final num s} => s.toInt(),
         _ => null,
       },
       reparto: d['reparto'] as String?,

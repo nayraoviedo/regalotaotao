@@ -74,6 +74,7 @@ class CasitaScreen extends StatelessWidget {
             compraId: compraId,
           ),
           onComer: (comida) => servicio.comer(coupleId, comida),
+          onDarPlato: () => servicio.darPlato(coupleId),
           onAbrirRegalo: (cosa, regalo) =>
               servicio.abrirRegalo(coupleId, cosa, regalo),
           onMeta: (cosa) => servicio.ponerMeta(coupleId, cosa),
@@ -124,6 +125,7 @@ class CasitaView extends StatefulWidget {
     required this.onVestir,
     this.onFoto,
     this.onComer,
+    this.onDarPlato,
     this.onRegalar,
     this.onAbrirRegalo,
     this.onMeta,
@@ -160,6 +162,9 @@ class CasitaView extends StatefulWidget {
 
   /// Le da de comer [comida] a los gatitos (gasta una porción).
   final Future<void> Function(Cosa comida)? onComer;
+
+  /// Les da a los gatitos el plato recién cocinado (false si ya no estaba).
+  final Future<bool> Function()? onDarPlato;
 
   /// Compra algo como regalo sorpresa para la pareja.
   final Future<void> Function(
@@ -376,6 +381,7 @@ class _CasitaViewState extends State<CasitaView> {
 
   /// La comida que les estás dando (un ratito, después se la terminan).
   Cosa? _comiendo;
+  bool _comiendoPlato = false;
   Timer? _finDeComer;
 
   /// Lo de comer que ya compraron (se lo pueden dar a los gatitos).
@@ -386,7 +392,7 @@ class _CasitaViewState extends State<CasitaView> {
   ];
 
   Future<void> _darDeComer() async {
-    final elegida = await showModalBottomSheet<Cosa>(
+    final elegida = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -407,6 +413,20 @@ class _CasitaViewState extends State<CasitaView> {
                 ),
               ),
               const SizedBox(height: 8),
+              if (_estado.platoParaDar(_hoy) case final plato?)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Image.asset(
+                    Casita.asset('plato_${plato.dibujo}'),
+                    width: 48,
+                    height: 42,
+                    filterQuality: FilterQuality.none,
+                    errorBuilder: (_, _, _) => const SizedBox(width: 48),
+                  ),
+                  title: Text('${plato.nombre} del huerto'),
+                  subtitle: const Text('Recién cocinado'),
+                  onTap: () => Navigator.pop(context, plato),
+                ),
               for (final c in _comidas)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -432,6 +452,11 @@ class _CasitaViewState extends State<CasitaView> {
       ),
     );
     if (elegida == null || !mounted) return;
+    if (elegida is Receta) {
+      await _comerPlato();
+      return;
+    }
+    if (elegida is! Cosa) return;
     setState(() => _comiendo = elegida);
     _finDeComer?.cancel();
     _finDeComer = Timer(const Duration(seconds: 6), () {
@@ -443,6 +468,31 @@ class _CasitaViewState extends State<CasitaView> {
       if (!mounted) return;
       _finDeComer?.cancel();
       setState(() => _comiendo = null);
+      _aviso('No se pudo dar de comer, intenta otra vez');
+    }
+  }
+
+  /// Les da el plato recién cocinado (no gasta porciones de la comida
+  /// comprada: los ingredientes ya se gastaron al cocinar).
+  Future<void> _comerPlato() async {
+    final dar = widget.onDarPlato;
+    if (dar == null) return;
+    setState(() => _comiendoPlato = true);
+    _finDeComer?.cancel();
+    _finDeComer = Timer(const Duration(seconds: 6), () {
+      if (mounted) setState(() => _comiendoPlato = false);
+    });
+    try {
+      final listo = await dar();
+      if (!listo && mounted) {
+        _finDeComer?.cancel();
+        setState(() => _comiendoPlato = false);
+        _aviso('Ese plato ya no está.');
+      }
+    } catch (_) {
+      if (!mounted) return;
+      _finDeComer?.cancel();
+      setState(() => _comiendoPlato = false);
       _aviso('No se pudo dar de comer, intenta otra vez');
     }
   }
@@ -1552,14 +1602,19 @@ class _CasitaViewState extends State<CasitaView> {
               style: const TextStyle(color: AppTheme.gris, fontSize: 13),
             ),
           ],
-          if (_estado.abierto(_cuarto) && _comidas.isNotEmpty) ...[
+          if (_estado.abierto(_cuarto) &&
+              (_comidas.isNotEmpty || _estado.platoParaDar(_hoy) != null)) ...[
             const SizedBox(height: 8),
             Center(
               child: FilledButton.tonalIcon(
-                onPressed: _comiendo != null ? null : _darDeComer,
+                onPressed: _comiendo != null || _comiendoPlato
+                    ? null
+                    : _darDeComer,
                 icon: const TextoDoodle('🎂'),
                 label: Text(
-                  _comiendo != null ? '¡Ñam! Les encantó' : 'Darles de comer',
+                  _comiendo != null || _comiendoPlato
+                      ? '¡Ñam! Les encantó'
+                      : 'Darles de comer',
                 ),
               ),
             ),
@@ -2983,6 +3038,7 @@ class _AvisoOllaPareja extends StatelessWidget {
             const SizedBox(width: 8),
             FilledButton(
               onPressed: ocupado ? null : onPicar,
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
               child: const Text('Picar'),
             ),
           ],

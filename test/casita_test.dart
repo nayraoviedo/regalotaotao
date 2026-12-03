@@ -641,6 +641,32 @@ void main() {
       );
     });
 
+    test('lo recién cocinado se les puede dar a los gatitos una vez', () {
+      final ahora = DateTime(2026, 12, 3, 12);
+      final en = ahora.millisecondsSinceEpoch;
+      final listo = EstadoCasita.fromMap({
+        'cocinado': {'receta': 'sopaTomate', 'en': en},
+      });
+      expect(listo.platoParaDar(ahora), Receta.sopaTomate);
+      final servido = EstadoCasita.fromMap({
+        'cocinado': {'receta': 'sopaTomate', 'en': en, 'servidoEn': en + 1000},
+      });
+      expect(servido.platoParaDar(ahora), isNull);
+      final otro = EstadoCasita.fromMap({
+        'cocinado': {
+          'receta': 'sopaTomate',
+          'en': en + 5000,
+          'servidoEn': en + 1000,
+        },
+      });
+      expect(
+        otro.platoParaDar(ahora.add(const Duration(minutes: 1))),
+        Receta.sopaTomate,
+      );
+      final viejo = ahora.add(Receta.dura + const Duration(minutes: 1));
+      expect(listo.platoParaDar(viejo), isNull);
+    });
+
     test('las semillas crecen en dos días', () {
       final sembrado = DateTime(2026, 11, 23, 9);
       final e = EstadoCasita.fromMap({

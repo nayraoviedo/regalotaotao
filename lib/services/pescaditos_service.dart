@@ -778,6 +778,21 @@ class PescaditosService {
     return listo;
   }
 
+  /// Les da a los gatitos lo último que cocinaron (una vez por plato).
+  /// Devuelve false si ya no había un plato listo.
+  Future<bool> darPlato(String coupleId) async {
+    final ref = _estado(coupleId);
+    return Db.instance.runTransaction<bool>((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      final ahora = DateTime.now();
+      if (estado.platoParaDar(ahora) == null) return false;
+      tx.set(ref, {
+        'cocinado': {'servidoEn': ahora.millisecondsSinceEpoch},
+      }, SetOptions(merge: true));
+      return true;
+    });
+  }
+
   /// Cocinar juntos: uno pone [receta] en la olla y le avisa a la pareja,
   /// que tiene que ayudar picando ([picar]) para que salga. Devuelve false
   /// si no alcanza o ya hay algo en la olla.
