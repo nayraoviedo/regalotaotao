@@ -130,12 +130,19 @@ void main() {
       expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 15)), isNull);
       expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 22)), TipoSaludo.noches);
       expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 2)), TipoSaludo.noches);
-      // Buenos días desde las 5 y buenas noches desde las 9 de la noche.
+      // Buenos días de 5 a 12 y buenas noches de 9 de la noche a 3 am.
       expect(
-        TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 4, 59)),
+        TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 2, 59)),
         TipoSaludo.noches,
       );
+      expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 3)), isNull);
+      expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 4, 59)), isNull);
       expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 5)), TipoSaludo.dias);
+      expect(
+        TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 11, 59)),
+        TipoSaludo.dias,
+      );
+      expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 12)), isNull);
       expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 20, 59)), isNull);
       expect(TipoSaludo.aEstaHora(DateTime(2026, 1, 1, 21)), TipoSaludo.noches);
     });
@@ -170,20 +177,37 @@ void main() {
       )!;
       expect(e.mio, isNull);
 
-      // En la tarde solo sale si te saludaron y no respondiste.
+      // Pasado el mediodía los buenos días ya no salen, aunque no hayas
+      // respondido.
       final tarde = DateTime(2026, 11, 26, 15);
       expect(
         EstadoSaludo.calcular([], uid: 'a', partnerUid: 'b', ahora: tarde),
         isNull,
       );
       expect(
+        EstadoSaludo.calcular([suyo], uid: 'a', partnerUid: 'b', ahora: tarde),
+        isNull,
+      );
+
+      // Las buenas noches salen de 9 de la noche a 3 de la madrugada.
+      final noche = s('b', TipoSaludo.noches, DateTime(2026, 11, 26, 22));
+      expect(
         EstadoSaludo.calcular(
-          [suyo],
+          [noche],
           uid: 'a',
           partnerUid: 'b',
-          ahora: tarde,
+          ahora: DateTime(2026, 11, 27, 2, 30),
         )?.suyo,
-        suyo,
+        noche,
+      );
+      expect(
+        EstadoSaludo.calcular(
+          [noche],
+          uid: 'a',
+          partnerUid: 'b',
+          ahora: DateTime(2026, 11, 27, 3, 30),
+        ),
+        isNull,
       );
     });
 

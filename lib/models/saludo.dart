@@ -14,12 +14,22 @@ enum TipoSaludo {
     _ => null,
   };
 
-  /// Qué saludo toca a esta hora: buenos días de 5 a 12, buenas noches de
-  /// 21 (9 de la noche) a 5. En la tarde no toca ninguno.
-  static TipoSaludo? aEstaHora(DateTime ahora) {
+  /// Si [ahora] está dentro del horario de este saludo: buenos días de 5 de
+  /// la mañana hasta las 12 del mediodía, buenas noches de 21 (9 de la
+  /// noche) hasta las 3 de la madrugada.
+  bool aLaHora(DateTime ahora) {
     final h = ahora.hour;
-    if (h >= 5 && h < 12) return dias;
-    if (h >= 21 || h < 5) return noches;
+    return switch (this) {
+      dias => h >= 5 && h < 12,
+      noches => h >= 21 || h < 3,
+    };
+  }
+
+  /// Qué saludo toca a esta hora. Fuera de los dos horarios (de 12 a 21 y
+  /// de 3 a 5) no toca ninguno.
+  static TipoSaludo? aEstaHora(DateTime ahora) {
+    if (dias.aLaHora(ahora)) return dias;
+    if (noches.aLaHora(ahora)) return noches;
     return null;
   }
 
@@ -87,12 +97,14 @@ class Saludo {
 
   static const maxTexto = 140;
 
-  /// Un saludo vale por 12 horas: así "ya le diste los buenos días" dura
-  /// toda la mañana, y las buenas noches toda la noche.
+  /// Un saludo vale por 12 horas, pero solo se ve dentro de su horario:
+  /// los buenos días hasta las 12 del mediodía y las buenas noches de 9 de
+  /// la noche a 3 de la madrugada (después ya no salen).
   static const vigencia = Duration(hours: 12);
 
   bool vigente(DateTime ahora) =>
-      createdAt == null || ahora.difference(createdAt!) < vigencia;
+      (createdAt == null || ahora.difference(createdAt!) < vigencia) &&
+      tipo.aLaHora(ahora);
 
   /// El último saludo vigente de [from] del [tipo], si hay.
   static Saludo? ultimo(
