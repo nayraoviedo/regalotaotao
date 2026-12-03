@@ -381,7 +381,7 @@ class _CasitaViewState extends State<CasitaView> {
 
   /// La comida que les estás dando (un ratito, después se la terminan).
   Cosa? _comiendo;
-  bool _comiendoPlato = false;
+  Receta? _platoComiendo;
   Timer? _finDeComer;
 
   /// Lo de comer que ya compraron (se lo pueden dar a los gatitos).
@@ -453,7 +453,7 @@ class _CasitaViewState extends State<CasitaView> {
     );
     if (elegida == null || !mounted) return;
     if (elegida is Receta) {
-      await _comerPlato();
+      await _comerPlato(elegida);
       return;
     }
     if (elegida is! Cosa) return;
@@ -474,25 +474,26 @@ class _CasitaViewState extends State<CasitaView> {
 
   /// Les da el plato recién cocinado (no gasta porciones de la comida
   /// comprada: los ingredientes ya se gastaron al cocinar).
-  Future<void> _comerPlato() async {
+  Future<void> _comerPlato(Receta plato) async {
     final dar = widget.onDarPlato;
     if (dar == null) return;
-    setState(() => _comiendoPlato = true);
+    // Igual que con la comida comprada: comen un ratito con el plato delante.
+    setState(() => _platoComiendo = plato);
     _finDeComer?.cancel();
     _finDeComer = Timer(const Duration(seconds: 6), () {
-      if (mounted) setState(() => _comiendoPlato = false);
+      if (mounted) setState(() => _platoComiendo = null);
     });
     try {
       final listo = await dar();
       if (!listo && mounted) {
         _finDeComer?.cancel();
-        setState(() => _comiendoPlato = false);
+        setState(() => _platoComiendo = null);
         _aviso('Ese plato ya no está.');
       }
     } catch (_) {
       if (!mounted) return;
       _finDeComer?.cancel();
-      setState(() => _comiendoPlato = false);
+      setState(() => _platoComiendo = null);
       _aviso('No se pudo dar de comer, intenta otra vez');
     }
   }
@@ -1531,6 +1532,7 @@ class _CasitaViewState extends State<CasitaView> {
                       ahora: widget.hoy,
                       banando: _banando,
                       comiendo: _comiendo,
+                      platoComiendo: _platoComiendo,
                       onBebe: _tocarBebe,
                     )
                   : _CuartoCerrado(
@@ -1607,12 +1609,12 @@ class _CasitaViewState extends State<CasitaView> {
             const SizedBox(height: 8),
             Center(
               child: FilledButton.tonalIcon(
-                onPressed: _comiendo != null || _comiendoPlato
+                onPressed: _comiendo != null || _platoComiendo != null
                     ? null
                     : _darDeComer,
                 icon: const TextoDoodle('🎂'),
                 label: Text(
-                  _comiendo != null || _comiendoPlato
+                  _comiendo != null || _platoComiendo != null
                       ? '¡Ñam! Les encantó'
                       : 'Darles de comer',
                 ),

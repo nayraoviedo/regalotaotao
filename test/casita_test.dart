@@ -667,6 +667,26 @@ void main() {
       expect(listo.platoParaDar(viejo), isNull);
     });
 
+    test('al darles un plato cocinado comen con su plato delante', () {
+      final comiendo = EstadoCasita.vacio.capas(
+        Cuarto.sala,
+        true,
+        Momento.dia,
+        0,
+        false,
+        null,
+        true,
+        null,
+        Receta.sopaTomate,
+      );
+      expect(comiendo, contains(Casita.asset('escena_comer_1')));
+      expect(comiendo, contains(Casita.asset('plato_sopa_tomate')));
+      expect(
+        EstadoCasita.vacio.capas(),
+        isNot(contains(Casita.asset('escena_comer_1'))),
+      );
+    });
+
     test('las semillas crecen en dos días', () {
       final sembrado = DateTime(2026, 11, 23, 9);
       final e = EstadoCasita.fromMap({

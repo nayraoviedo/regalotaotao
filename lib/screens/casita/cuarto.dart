@@ -23,10 +23,14 @@ class CuartoCasita extends StatelessWidget {
     this.ahora,
     this.conGatitos = true,
     this.comiendo,
+    this.platoComiendo,
   });
 
   /// La comida que les estás dando (ver [EstadoCasita.capas]).
   final Cosa? comiendo;
+
+  /// El plato que cocinaron y les estás dando (ver [EstadoCasita.capas]).
+  final Receta? platoComiendo;
 
   /// En false los gatitos grandes no están (andan en otro cuarto).
   final bool conGatitos;
@@ -87,6 +91,7 @@ class CuartoCasita extends StatelessWidget {
           ahora,
           conGatitos,
           comiendo,
+          platoComiendo,
         )) ...[
           if (a == Casita.bebesPaseando ||
               a == Casita.bebesDurmiendo ||
@@ -144,6 +149,7 @@ class CuartoVivo extends StatefulWidget {
     this.banando = false,
     this.onBebe,
     this.comiendo,
+    this.platoComiendo,
   });
 
   final EstadoCasita estado;
@@ -153,6 +159,9 @@ class CuartoVivo extends StatefulWidget {
 
   /// La comida que les estás dando.
   final Cosa? comiendo;
+
+  /// El plato que cocinaron y les estás dando.
+  final Receta? platoComiendo;
   final ValueChanged<Cosa>? onBebe;
 
   /// Para fijar la hora (en las pruebas). Si falta, la hora real.
@@ -200,6 +209,7 @@ class _CuartoVivoState extends State<CuartoVivo> {
       banando: widget.banando,
       onBebe: widget.onBebe,
       comiendo: widget.comiendo,
+      platoComiendo: widget.platoComiendo,
       ahora: widget.ahora ?? DateTime.now(),
     );
   }
