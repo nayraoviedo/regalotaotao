@@ -59,7 +59,9 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       await AuthService.instance.signInWithGoogle();
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('Error al entrar con Google (${e.runtimeType}): $e');
+      debugPrint('$st');
       if (mounted) setState(() => _error = AuthService.message(e));
     } finally {
       if (mounted) setState(() => _loading = false);

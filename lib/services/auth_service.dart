@@ -47,7 +47,14 @@ class AuthService {
         email: user.email,
       );
       return true;
-    } on FirebaseAuthException catch (e) {
+    } on FirebaseAuthException catch (e, st) {
+      debugPrint(
+        'Google Sign-In FirebaseAuthException: '
+        'code=${e.code}, message=${e.message}, '
+        'email=${e.email}, credential=${e.credential}, '
+        'phoneNumber=${e.phoneNumber}, tenantId=${e.tenantId}',
+      );
+      debugPrint('$st');
       const cancelled = {
         'popup-closed-by-user',
         'cancelled-popup-request',
@@ -65,6 +72,10 @@ class AuthService {
           message: msg,
         );
       }
+      rethrow;
+    } catch (e, st) {
+      debugPrint('Google Sign-In error (${e.runtimeType}): $e');
+      debugPrint('$st');
       rethrow;
     }
   }
@@ -122,6 +133,9 @@ class AuthService {
           return 'La contraseña debe tener al menos 6 caracteres.';
       }
       // Mostramos el código para poder saber qué pasó.
+      if (e.code == 'unknown' && (e.message ?? '').isNotEmpty) {
+        return 'Ocurrió un error (${e.code}): ${e.message}';
+      }
       return 'Ocurrió un error (${e.code}).';
     }
     return 'Ocurrió un error: $e';

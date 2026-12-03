@@ -12,7 +12,20 @@
           "package_name": "com.taotao.taotao"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1094425418741-fhgl469p9l2bbr6tcquk3kdur5eh8768.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.taotao.taotao",
+            "certificate_hash": "39191e44de11b7671176576d97f139c3babb1ba3"
+          }
+        },
+        {
+          "client_id": "1094425418741-35aj3eeql5qpqj8u34nnninv09gn46b3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAC0xKAiONP5oFWh47lbaaBrNqjxN3OGNo"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1094425418741-35aj3eeql5qpqj8u34nnninv09gn46b3.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1094425418741-uea8o3f0ocmppqr5lf6vao4euujuj90k.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.taotao.taotao"
+              }
+            }
+          ]
         }
       }
     }
