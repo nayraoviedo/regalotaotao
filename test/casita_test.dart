@@ -201,6 +201,39 @@ void main() {
       });
     });
 
+    test('la compra de ropa se cobra una vez por gatito', () {
+      final camiseta = Catalogo.porId('camiseta')!;
+      final naranja = PescaditosService.idMovimientoCompra(
+        camiseta,
+        gatito: 'naranja',
+      );
+      final blanco = PescaditosService.idMovimientoCompra(
+        camiseta,
+        gatito: 'blanco',
+      );
+      expect(naranja, 'compra_camiseta_naranja');
+      expect(blanco, 'compra_camiseta_blanco');
+      expect(blanco, isNot(naranja));
+      // Para el mismo gatito, aunque el diálogo mande otro compraId, se
+      // reusa el movimiento y no se cobra dos veces.
+      expect(
+        PescaditosService.idMovimientoCompra(
+          camiseta,
+          gatito: 'naranja',
+          compraId: 'otra',
+        ),
+        naranja,
+      );
+      // Lo que no es ropa sigue usando el id de siempre.
+      expect(
+        PescaditosService.idMovimientoCompra(
+          Catalogo.porId('sofa_azul')!,
+          compraId: '123',
+        ),
+        'compra_sofa_azul_123',
+      );
+    });
+
     test('regalos sorpresa y alcancía desde Firestore', () {
       final e = EstadoCasita.fromMap({
         'tenemos': ['sofa_rosa', 'esmoquin'],
@@ -796,6 +829,71 @@ void main() {
         },
       });
       expect(vieja.prenda('blanco', Parte.cuello)?.id, 'mono');
+    });
+
+    test('la ropa se puede comprar para cada gatito', () {
+      final mono = Catalogo.porId('mono')!;
+      // Comprada para el naranja: el blanco todavía no la tiene.
+      final deNaranja = EstadoCasita.fromMap({
+        'tenemos': ['mono'],
+        'ropaDueno': {'mono': 'naranja'},
+      });
+      expect(deNaranja.tieneRopa(mono, 'naranja'), isTrue);
+      expect(deNaranja.tieneRopa(mono, 'blanco'), isFalse);
+
+      // La misma prenda comprada también para el blanco: es de los dos.
+      final deLosDos = EstadoCasita.fromMap({
+        'tenemos': ['mono'],
+        'ropaDueno': {'mono': 'naranja'},
+        'ropaDuenos': {
+          'mono': ['blanco'],
+        },
+      });
+      expect(deLosDos.tieneRopa(mono, 'naranja'), isTrue);
+      expect(deLosDos.tieneRopa(mono, 'blanco'), isTrue);
+      expect(deLosDos.duenoDe(mono), isNull);
+
+      // Un regalo todavía envuelto cuenta para el gatito al que va y no
+      // bloquea comprar la misma prenda para el otro.
+      final envuelto = EstadoCasita.fromMap({
+        'tenemos': ['mono'],
+        'regalos': {
+          'mono': {'de': 'a', 'gatito': 'blanco'},
+        },
+      });
+      expect(envuelto.tieneRopa(mono, 'blanco'), isTrue);
+      expect(envuelto.tieneRopa(mono, 'naranja'), isFalse);
+      expect(envuelto.envueltoPara(mono, 'blanco'), isTrue);
+      expect(envuelto.envueltoPara(mono, 'naranja'), isFalse);
+    });
+
+    test('poner y quitar la ropa sigue siendo por gatito', () {
+      final mono = Catalogo.porId('mono')!;
+      final puesto = EstadoCasita.fromMap({
+        'tenemos': ['mono'],
+        'ropa': {
+          'naranja': {'cuello': 'mono'},
+          'blanco': {'cuello': ''},
+        },
+        'ropaDuenos': {
+          'mono': ['naranja', 'blanco'],
+        },
+      });
+      expect(puesto.prenda('naranja', Parte.cuello)?.id, 'mono');
+      expect(puesto.prenda('blanco', Parte.cuello), isNull);
+      expect(puesto.quienLleva(mono), ['naranja']);
+
+      final quitado = EstadoCasita.fromMap({
+        'tenemos': ['mono'],
+        'ropa': {
+          'naranja': {'cuello': ''},
+        },
+        'ropaDuenos': {
+          'mono': ['naranja', 'blanco'],
+        },
+      });
+      expect(quitado.prenda('naranja', Parte.cuello), isNull);
+      expect(quitado.quienLleva(mono), isEmpty);
     });
 
     test('la próxima cosecha no repite avisos viejos', () {
@@ -1550,6 +1648,59 @@ void main() {
       // Se lo pone al gatito de la pareja.
       expect(gatito, 'blanco');
       expect(mensaje, 'Para nuestra cita');
+    });
+
+    testWidgets('la misma prenda se compra para mi gatito aunque ya la '
+        'tenga el otro', (t) async {
+      final compras = <(Cosa, String?)>[];
+      await t.pumpWidget(
+        pantalla(
+          const EstadoCasita(
+            pescaditos: 200,
+            tenemos: {'camiseta'},
+            ropaDueno: {'camiseta': 'blanco'},
+          ),
+          compras: compras,
+        ),
+      );
+      await t.ensureVisible(find.text('Ropa'));
+      await t.tap(find.text('Ropa'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Camiseta a rayas'));
+      await t.tap(find.text('Camiseta a rayas'));
+      await t.pumpAndSettle();
+      expect(find.text('¿Comprar Camiseta a rayas?'), findsOneWidget);
+      await t.tap(find.text('Comprar'));
+      await t.pumpAndSettle();
+      expect(compras.single.$1.id, 'camiseta');
+      expect(compras.single.$2, 'naranja');
+    });
+
+    testWidgets('una prenda regalada y envuelta no bloquea la mía', (t) async {
+      final compras = <(Cosa, String?)>[];
+      await t.pumpWidget(
+        pantalla(
+          const EstadoCasita(
+            pescaditos: 200,
+            tenemos: {'camiseta'},
+            regalos: {
+              'camiseta': Regalo(de: 'a', mensaje: '', gatito: 'blanco'),
+            },
+          ),
+          compras: compras,
+        ),
+      );
+      await t.ensureVisible(find.text('Ropa'));
+      await t.tap(find.text('Ropa'));
+      await t.pumpAndSettle();
+      expect(find.text('Envuelto 🎁'), findsNothing);
+      await t.ensureVisible(find.text('Camiseta a rayas'));
+      await t.tap(find.text('Camiseta a rayas'));
+      await t.pumpAndSettle();
+      expect(find.text('¿Comprar Camiseta a rayas?'), findsOneWidget);
+      await t.tap(find.text('Comprar'));
+      await t.pumpAndSettle();
+      expect(compras.single.$2, 'naranja');
     });
 
     testWidgets('quien recibe el regalo lo abre; quien lo dio lo ve envuelto', (

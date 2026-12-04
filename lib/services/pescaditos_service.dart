@@ -451,6 +451,22 @@ class PescaditosService {
 
   // ---- Gastar ----
 
+  /// Id del movimiento de una compra. La ropa lleva el gatito para que la
+  /// misma prenda se cobre una vez por gatito; repetirla para el mismo
+  /// gatito reusa el movimiento y no se cobra de más.
+  static String idMovimientoCompra(
+    Cosa cosa, {
+    String? gatito,
+    String? compraId,
+  }) {
+    if (cosa.esRopa && gatito != null) return 'compra_${cosa.id}_$gatito';
+    if (compraId != null) return 'compra_${cosa.id}_$compraId';
+    if (cosa.esComida || cosa.semilla) {
+      return 'compra_${cosa.id}_${DateTime.now().microsecondsSinceEpoch}';
+    }
+    return 'compra_${cosa.id}';
+  }
+
   /// Compra [cosa] con los pescaditos de los dos y la pone en la casita
   /// (la ropita se le pone a [gatito], si se indica).
   ///
@@ -466,11 +482,8 @@ class PescaditosService {
     String? compraId,
   }) async {
     final estadoRef = _estado(coupleId);
-    final movId = compraId != null
-        ? 'compra_${cosa.id}_$compraId'
-        : (cosa.esComida || cosa.semilla)
-        ? 'compra_${cosa.id}_${DateTime.now().microsecondsSinceEpoch}'
-        : 'compra_${cosa.id}';
+    final dueno = regalo?.gatito ?? gatito;
+    final movId = idMovimientoCompra(cosa, gatito: dueno, compraId: compraId);
     final movRef = _movs(coupleId).doc(movId);
     await Db.instance.runTransaction((tx) async {
       final estado = await tx.get(estadoRef);
@@ -524,11 +537,14 @@ class PescaditosService {
         else ...{
           if (cosa.lugar case final l? when !cosa.semilla)
             'puestos.${l.name}': cosa.id,
-          if (cosa.parte case final p? when gatito != null) ...{
-            'ropa.$gatito.${p.name}': cosa.id,
-            'ropaDueno.${cosa.id}': gatito,
-          },
         },
+        // Los dueños se suman: comprar la misma prenda para el otro gatito
+        // no le quita la suya al primero. Un regalo queda envuelto: su
+        // dueño se anota al abrirlo.
+        if (cosa.parte != null && dueno != null && regalo == null)
+          'ropaDuenos.${cosa.id}': FieldValue.arrayUnion([dueno]),
+        if (cosa.parte case final p? when dueno != null && regalo == null)
+          'ropa.$dueno.${p.name}': cosa.id,
       };
       if (estado.exists) {
         tx.update(estadoRef, cambios);
@@ -909,7 +925,9 @@ class PescaditosService {
       }
       if (cosa.parte case final p? when regalo.gatito != null) {
         cambios['ropa.${regalo.gatito}.${p.name}'] = cosa.id;
-        cambios['ropaDueno.${cosa.id}'] = regalo.gatito!;
+        cambios['ropaDuenos.${cosa.id}'] = FieldValue.arrayUnion([
+          regalo.gatito!,
+        ]);
       }
       tx.update(ref, cambios);
     });
@@ -991,8 +1009,8 @@ class PescaditosService {
       _estado(coupleId)
           .set({'foto': foto ?? FieldValue.delete()}, SetOptions(merge: true));
 
-  /// Le pone (o quita, con `null`) una prenda a [gatito]. Si la prenda es
-  /// vieja y no tenía dueño, el primero que se la pone se queda con ella.
+  /// Le pone (o quita, con `null`) una prenda a [gatito]. Solo puede usar
+  /// las prendas que son suyas; las viejas sin dueño son de los dos.
   Future<void> vestir(
     String coupleId,
     String gatito,
@@ -1002,17 +1020,8 @@ class PescaditosService {
     final ref = _estado(coupleId);
     await Db.instance.runTransaction((tx) async {
       final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
-      if (cosa != null) {
-        final dueno = estado.duenoDe(cosa);
-        if (dueno != null && dueno != gatito) return;
-      }
-      final cambios = <String, Object?>{
-        'ropa.$gatito.${parte.name}': cosa?.id ?? '',
-      };
-      if (cosa != null && estado.duenoDe(cosa) == null) {
-        cambios['ropaDueno.${cosa.id}'] = gatito;
-      }
-      tx.update(ref, cambios);
+      if (cosa != null && !estado.tieneRopa(cosa, gatito)) return;
+      tx.update(ref, {'ropa.$gatito.${parte.name}': cosa?.id ?? ''});
     });
   }
 }

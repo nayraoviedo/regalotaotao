@@ -333,6 +333,8 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
   await ok('A le pone un corbatín al gatito naranja', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropa:{naranja:{cuello:'mono'}}},{merge:true}));
   await ok('A dice que el corbatín es del naranja', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropaDueno:{mono:'naranja'}},{merge:true}));
   await no('la ropa con dueño va en un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropaDueno:'mono'},{merge:true}));
+  await ok('A suma al blanco como dueño del corbatín', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropaDuenos:{mono:['naranja','blanco']}},{merge:true}));
+  await no('los dueños nuevos de la ropa van en un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{ropaDuenos:['naranja']},{merge:true}));
   await ok('A apunta cuántas porciones quedan', setDoc(doc(db('A'),'couples/c1/casita/estado'),{comidas:{comida_gaseosa_cola:1}},{merge:true}));
   await no('las porciones van en un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{comidas:'una'},{merge:true}));
   await ok('A apunta cuántas semillas quedan', setDoc(doc(db('A'),'couples/c1/casita/estado'),{semillas:{tomatera:2}},{merge:true}));

@@ -2848,6 +2848,7 @@ class EstadoCasita {
     this.puestos = const {},
     this.ropa = const {},
     this.ropaDueno = const {},
+    this.ropaDuenos = const {},
     this.foto,
     this.regalos = const {},
     this.meta,
@@ -2887,9 +2888,13 @@ class EstadoCasita {
   /// Ropa de cada gatito: `{naranja: {cabeza: 'gorrito'}, blanco: {...}}`.
   final Map<String, Map<String, String>> ropa;
 
-  /// A qué gatito pertenece cada prenda: `{gorrito: 'naranja'}`. Las
-  /// prendas viejas sin dueño siguen siendo de los dos.
+  /// A qué gatito pertenece cada prenda vieja: `{gorrito: 'naranja'}`.
+  /// Las prendas sin dueño siguen siendo de los dos.
   final Map<String, String> ropaDueno;
+
+  /// De qué gatitos es cada prenda comprada por separado:
+  /// `{gorrito: ['naranja', 'blanco']}`. Se lee junto con [ropaDueno].
+  final Map<String, List<String>> ropaDuenos;
 
   /// Su foto pixelada para el cuadro: [Casita.fotoAncho] × [Casita.fotoAlto]
   /// colores ARGB, fila por fila. `null` si no subieron ninguna.
@@ -3158,6 +3163,14 @@ class EstadoCasita {
           e.key as String: strings(e.value),
       },
       ropaDueno: strings(d['ropaDueno']),
+      ropaDuenos: {
+        for (final e in ((d['ropaDuenos'] as Map?) ?? const {}).entries)
+          if (e.value is List)
+            e.key as String: [
+              for (final g in e.value as List)
+                if (g is String) g,
+            ],
+      },
       regalos: {
         for (final e in ((d['regalos'] as Map?) ?? const {}).entries)
           if (e.value is Map)
@@ -3235,8 +3248,37 @@ class EstadoCasita {
       ? semillasDe(c)
       : (tiene(c) ? 1 : 0);
 
-  /// Gatito dueño de [c], si la prenda es nueva.
-  String? duenoDe(Cosa c) => ropaDueno[c.id];
+  /// Gatitos dueños de [c] según [ropaDuenos] y [ropaDueno] (datos viejos).
+  Set<String> duenosDeRopa(Cosa c) => {
+    if (ropaDueno[c.id] case final d?) d,
+    ...?ropaDuenos[c.id],
+  };
+
+  /// Gatito dueño de [c], si tiene uno solo.
+  String? duenoDe(Cosa c) {
+    final duenos = duenosDeRopa(c);
+    return duenos.length == 1 ? duenos.first : null;
+  }
+
+  /// ¿[gatito] tiene [c]? La ropa es por gatito: un regalo todavía envuelto
+  /// ya cuenta para el gatito al que va, y una prenda vieja sin dueño es de
+  /// los dos.
+  bool tieneRopa(Cosa c, String gatito) {
+    if (!c.esRopa) return tiene(c);
+    if (!tenemos.contains(c.id)) return false;
+    final regalo = regalos[c.id];
+    if (regalo?.gatito == gatito) return true;
+    final duenos = duenosDeRopa(c);
+    if (duenos.isNotEmpty) return duenos.contains(gatito);
+    return regalo?.gatito == null;
+  }
+
+  /// ¿[c] está envuelto para [gatito]? (Los regalos viejos sin gatito son
+  /// para los dos.)
+  bool envueltoPara(Cosa c, String gatito) => switch (regalos[c.id]) {
+    final r? => r.gatito == null || r.gatito == gatito,
+    _ => false,
+  };
 
   bool tiene(Cosa c) {
     if (c.gratis) return true;
@@ -3267,9 +3309,8 @@ class EstadoCasita {
   /// La prenda que lleva [gatito] en [parte].
   Cosa? prenda(String gatito, Parte parte) {
     final cosa = Catalogo.porId(ropa[gatito]?[parte.name]);
-    if (cosa == null || !cosa.esRopa || !tiene(cosa)) return null;
-    final dueno = ropaDueno[cosa.id];
-    return dueno == null || dueno == gatito ? cosa : null;
+    if (cosa == null || !cosa.esRopa || !tieneRopa(cosa, gatito)) return null;
+    return cosa;
   }
 
   /// ¿Algún gatito lleva puesta esta prenda?

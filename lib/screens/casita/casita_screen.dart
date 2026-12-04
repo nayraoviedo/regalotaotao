@@ -742,6 +742,11 @@ class _CasitaViewState extends State<CasitaView> {
   }
 
   Future<void> _tocar(Cosa cosa) async {
+    final miGatito = Gatito.dePareja(widget.me, widget.partner).$1.id;
+    bool tiene(Cosa c) =>
+        c.esRopa ? _estado.tieneRopa(c, miGatito) : _estado.tiene(c);
+    bool envuelto(Cosa c) =>
+        c.esRopa ? _estado.envueltoPara(c, miGatito) : _estado.envuelto(c);
     if (cosa.lugar case final l? when !_estado.abierto(l.cuarto)) {
       final abrir = Catalogo.abre(l.cuarto)!;
       _aviso(
@@ -749,29 +754,29 @@ class _CasitaViewState extends State<CasitaView> {
       );
       return;
     }
-    if (!_estado.tiene(cosa) &&
+    if (!tiene(cosa) &&
         !cosa.aLaVenta(_hoy, inicioPareja: widget.inicioPareja)) {
       _aviso('${cosa.nombre} solo se vende en ${cosa.fiestasTexto}');
       return;
     }
     // Las semillas se siembran si hay inventario; si no, se compran.
-    if (cosa.semilla && !_estado.envuelto(cosa)) {
+    if (cosa.semilla && !envuelto(cosa)) {
       if (_estado.sembrado.containsKey(cosa.id)) {
         _aviso('Ya hay una sembrada. Recógela antes de poner otra.');
         return;
       }
       if (_estado.semillasDe(cosa) > 0) return _plantar(cosa);
-      if (!_estado.tiene(cosa) && _estado.metaCosa?.id == cosa.id) {
+      if (!tiene(cosa) && _estado.metaCosa?.id == cosa.id) {
         return _comprarMeta(cosa);
       }
       return _comprar(cosa);
     }
     // La meta de la alcancía se compra juntos, cuando está llena.
-    if (!_estado.tiene(cosa) && _estado.metaCosa?.id == cosa.id) {
+    if (!tiene(cosa) && _estado.metaCosa?.id == cosa.id) {
       return _comprarMeta(cosa);
     }
-    if (!_estado.tiene(cosa)) return _comprar(cosa);
-    if (_estado.envuelto(cosa)) {
+    if (!tiene(cosa)) return _comprar(cosa);
+    if (envuelto(cosa)) {
       final r = _estado.regalos[cosa.id]!;
       if (r.de != widget.me.uid && widget.onAbrirRegalo != null) {
         return _abrirRegalo(cosa, r);
@@ -1376,8 +1381,9 @@ class _CasitaViewState extends State<CasitaView> {
                 Builder(
                   builder: (context) {
                     final lleva = _estado.prenda(g, parte)?.id == cosa.id;
-                    final dueno = _estado.duenoDe(cosa);
-                    if (!lleva && dueno != null && dueno != g) {
+                    if (!lleva &&
+                        (!_estado.tieneRopa(cosa, g) ||
+                            _estado.envueltoPara(cosa, g))) {
                       return const SizedBox.shrink();
                     }
                     return ListTile(
@@ -1697,6 +1703,7 @@ class _CasitaViewState extends State<CasitaView> {
           _Vitrina(
             cosas: _cosasDe(_categoria),
             estado: _estado,
+            gatito: Gatito.dePareja(widget.me, widget.partner).$1.id,
             capasDe: (c) => _capasDe(c),
             zonaDe: (c) => _zonaDe(c),
             onTocar: _tocar,
@@ -1990,6 +1997,7 @@ class _Vitrina extends StatelessWidget {
   const _Vitrina({
     required this.cosas,
     required this.estado,
+    required this.gatito,
     required this.capasDe,
     required this.zonaDe,
     required this.onTocar,
@@ -1997,6 +2005,9 @@ class _Vitrina extends StatelessWidget {
 
   final List<Cosa> cosas;
   final EstadoCasita estado;
+
+  /// El gatito de quien está mirando la tienda (la ropa es por gatito).
+  final String gatito;
   final List<String> Function(Cosa) capasDe;
   final ZonaCasita Function(Cosa) zonaDe;
   final ValueChanged<Cosa> onTocar;
@@ -2017,7 +2028,9 @@ class _Vitrina extends StatelessWidget {
                 width: ancho,
                 child: _Articulo(
                   cosa: cosa,
-                  tiene: estado.tiene(cosa),
+                  tiene: cosa.esRopa
+                      ? estado.tieneRopa(cosa, gatito)
+                      : estado.tiene(cosa),
                   unidades: estado.unidadesDe(cosa),
                   agotada:
                       estado.comidas.containsKey(cosa.id) &&
@@ -2026,8 +2039,12 @@ class _Vitrina extends StatelessWidget {
                   enUso: cosa.especial == Especial.tema
                       ? estado.tiene(cosa) &&
                             AppTheme.tema.value.clave == cosa.claveTema
+                      : cosa.esRopa
+                      ? estado.prenda(gatito, cosa.parte!)?.id == cosa.id
                       : estado.enUso(cosa),
-                  envuelto: estado.envuelto(cosa),
+                  envuelto: cosa.esRopa
+                      ? estado.envueltoPara(cosa, gatito)
+                      : estado.envuelto(cosa),
                   alcanza: estado.paraGastarEn(cosa) >= cosa.precio,
                   capas: capasDe(cosa),
                   zona: zonaDe(cosa),
