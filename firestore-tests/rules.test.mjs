@@ -660,7 +660,7 @@ await no('A no termina la pareja a nombre de B', updateDoc(doc(db('A'),'couples'
     return b.commit();
   };
   await ok('A empieza un teléfono nuevo', setDoc(doc(db('A'),T2),{por:'A',progreso:{},estado:'jugando',creadaEn:serverTimestamp(),version:2}));
-  await no('A no empieza un teléfono con versión rara', setDoc(doc(db('A'),'couples/c1/telefonos/tn2'),{por:'A',progreso:{},estado:'jugando',creadaEn:serverTimestamp(),version:3}));
+  await no('A no empieza un teléfono con versión rara', setDoc(doc(db('A'),'couples/c1/telefonos/tn2'),{por:'A',progreso:{},estado:'jugando',creadaEn:serverTimestamp(),version:4}));
   await no('A no escribe la frase de B en su turno', nuevoTurno('A','B',0,{texto:'x'}));
   await ok('A escribe su frase nueva', nuevoTurno('A','A',0,{texto:'Un gato'}));
   await no('A no dibuja antes de que B escriba', nuevoTurno('A','B',1,{trazos:traz}));
@@ -679,6 +679,34 @@ await no('A no termina la pareja a nombre de B', updateDoc(doc(db('A'),'couples'
   await no('A no vota por la cadena de B', updateDoc(doc(db('A'),T2),{'corazones.B_A':1}));
   await ok('A cambia su voto', updateDoc(doc(db('A'),T2),{'corazones.A_A':3}));
   await ok('B vota en su cadena', updateDoc(doc(db('B'),T2),{'corazones.B_B':1}));
+
+  // Teléfono descompuesto versión 3 (frase secreta y retos).
+  const T3 = 'couples/c1/telefonos/tv3';
+  const v3Turno = (u, cadena, paso, data, extra={}) => {
+    const d = db(u); const b = writeBatch(d);
+    b.set(doc(d,T3+'/pasos/'+cadena+'_'+paso), {cadena, n:paso, por:u, ...data});
+    b.update(doc(d,T3), {[`progreso.${u}`]:paso+1, ...extra});
+    return b.commit();
+  };
+  await ok('A empieza un teléfono v3', setDoc(doc(db('A'),T3),{por:'A',progreso:{},estado:'jugando',creadaEn:serverTimestamp(),version:3}));
+  await no('A no empieza un teléfono con versión 4', setDoc(doc(db('A'),'couples/c1/telefonos/tn4'),{por:'A',progreso:{},estado:'jugando',creadaEn:serverTimestamp(),version:4}));
+  await no('A no escribe texto en el paso 0 de v3', v3Turno('A','A',0,{texto:'Un gato'}));
+  await no('A no dibuja en v3 sin la frase secreta', v3Turno('A','A',0,{trazos:traz}));
+  await no('A no usa un reto que no existe', v3Turno('A','A',0,{trazos:traz,frase:'Un gato',reto:'volar'}));
+  await ok('A dibuja su frase secreta con reto', v3Turno('A','A',0,{trazos:traz,frase:'Un gato',reto:'aCiegas'}));
+  await ok('B dibuja su frase secreta', v3Turno('B','B',0,{trazos:traz,frase:'Un pulpo'}));
+  await no('B no dibuja en el paso 1 de v3', v3Turno('B','A',1,{trazos:traz}));
+  await no('A no describe sin la palabra obligatoria', v3Turno('A','B',1,{texto:'Un calamar'}));
+  await no('A no describe con una palabra larguísima', v3Turno('A','B',1,{texto:'Un calamar',palabra:'x'.repeat(21)}));
+  await ok('A describe el dibujo de B', v3Turno('A','B',1,{texto:'Un calamar luna',palabra:'luna'}));
+  await ok('B describe el dibujo de A', v3Turno('B','A',1,{texto:'Un pulpo luna',palabra:'luna'}));
+  await no('A no guarda una frase en el dibujo del paso 2', v3Turno('A','A',2,{trazos:traz,frase:'otra'}));
+  await ok('A dibuja la descripción con reto rápido', v3Turno('A','A',2,{trazos:traz,reto:'rapido'}));
+  await ok('B dibuja la descripción', v3Turno('B','B',2,{trazos:traz}));
+  await no('A no pone palabra en el texto final de v3', v3Turno('A','B',3,{texto:'Un pez',palabra:'luna'}));
+  await no('B no termina sin cerrar la partida', v3Turno('B','A',3,{texto:'Un pulpo'},{estado:'terminada',terminadaEn:serverTimestamp()}));
+  await ok('B escribe su texto final sin cerrar', v3Turno('B','A',3,{texto:'Un pulpo'}));
+  await ok('A escribe el último texto y termina', v3Turno('A','B',3,{texto:'Un pez'},{estado:'terminada',terminadaEn:serverTimestamp()}));
 
   // Racha de días jugando juntos.
   const f = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;

@@ -1004,6 +1004,7 @@ class Herramientas extends StatefulWidget {
     this.onHerramienta,
     this.onDeshacer,
     this.onLimpiar,
+    this.paleta,
   });
 
   /// Índice en [Dibujos.colores] (nunca la goma: la goma es herramienta).
@@ -1015,6 +1016,10 @@ class Herramientas extends StatefulWidget {
   final ValueChanged<Herramienta>? onHerramienta;
   final VoidCallback? onDeshacer;
   final VoidCallback? onLimpiar;
+
+  /// Colores permitidos. Si es null se muestran todos (el reto "un solo
+  /// color" pasa una lista de un solo elemento).
+  final List<int>? paleta;
 
   /// Los colores del carrusel, ordenados por tono (sin la goma).
   static final colores = [
@@ -1065,7 +1070,7 @@ class _HerramientasState extends State<Herramientas> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 children: [
-                  for (final i in Herramientas.colores)
+                  for (final i in w.paleta ?? Herramientas.colores)
                     SizedBox(
                       width: _ancho,
                       child: _Color(

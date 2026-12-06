@@ -261,19 +261,24 @@ class JuntosService {
     String coupleId,
     String telefonoId,
     String cadena,
-    int n,
-  ) async {
+    int n, {
+    int version = 1,
+  }) async {
     final d = await _tel(coupleId)
         .doc(telefonoId)
         .collection('pasos')
         .doc(Telefono.idPaso(cadena, n))
         .get();
-    return PasoTelefono.fromDoc(d);
+    return PasoTelefono.fromDoc(d, version: version);
   }
 
-  Future<List<PasoTelefono>> pasos(String coupleId, String telefonoId) async {
+  Future<List<PasoTelefono>> pasos(
+    String coupleId,
+    String telefonoId, {
+    int version = 1,
+  }) async {
     final q = await _tel(coupleId).doc(telefonoId).collection('pasos').get();
-    return [for (final d in q.docs) ?PasoTelefono.fromDoc(d)];
+    return [for (final d in q.docs) ?PasoTelefono.fromDoc(d, version: version)];
   }
 
   /// Guarda los pasos de un turno y suma uno al progreso de [uid]. Si con

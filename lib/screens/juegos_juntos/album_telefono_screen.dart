@@ -28,19 +28,52 @@ class _AlbumTelefonoScreenState extends State<AlbumTelefonoScreen> {
   late final _album = JuegosExtrasService.instance.watchAlbum(widget.coupleId);
   bool _soloFavoritas = false;
 
-  /// Primera y última frase de tu cadena, leídas una vez.
-  final _frases = <String, Future<(String?, String?)>>{};
+  /// Primera y última frase de tu cadena, y los retos de la v3.
+  final _resumenes = <String, Future<(String?, String?, List<String>)>>{};
 
-  Future<(String?, String?)> _frasesDe(Telefono t) =>
-      _frases[t.id] ??= () async {
-        final svc = JuntosService.instance;
-        final inicio = await svc.paso(widget.coupleId, t.id, widget.uid, 0);
-        if (t.version >= Telefono.versionActual) {
-          return (inicio?.texto, 'Mira el dibujo final');
+  Future<(String?, String?, List<String>)> _resumenDe(
+    Telefono t,
+  ) => _resumenes[t.id] ??= () async {
+    final svc = JuntosService.instance;
+    if (t.version > Telefono.versionActual) {
+      return ('Actualiza la app', 'para ver esta partida', const <String>[]);
+    }
+    if (t.version >= 3) {
+      final pasos = await svc.pasos(widget.coupleId, t.id, version: t.version);
+      String? inicio;
+      String? fin;
+      final retos = <String>[];
+      for (final p in pasos) {
+        if (p.cadena == widget.uid) {
+          if (p.paso == 0) inicio = p.frase;
+          if (p.paso == 3) fin = p.texto;
         }
-        final fin = await svc.paso(widget.coupleId, t.id, widget.uid, 4);
-        return (inicio?.texto, fin?.texto);
-      }();
+        final r = p.retoDibujo;
+        if (r != null && r != RetoDibujo.ninguna && !retos.contains(r.nombre)) {
+          retos.add(r.nombre);
+        }
+      }
+      return (inicio, fin, retos);
+    }
+    final inicio = await svc.paso(
+      widget.coupleId,
+      t.id,
+      widget.uid,
+      0,
+      version: t.version,
+    );
+    if (t.version == 2) {
+      return (inicio?.texto, 'Mira el dibujo final', const <String>[]);
+    }
+    final fin = await svc.paso(
+      widget.coupleId,
+      t.id,
+      widget.uid,
+      4,
+      version: t.version,
+    );
+    return (inicio?.texto, fin?.texto, const <String>[]);
+  }();
 
   void _abrir(Telefono t) => Navigator.of(context).push(
     MaterialPageRoute(
@@ -111,11 +144,12 @@ class _AlbumTelefonoScreenState extends State<AlbumTelefonoScreen> {
                 ),
               ),
             for (final t in lista)
-              FutureBuilder<(String?, String?)>(
-                future: _frasesDe(t),
+              FutureBuilder<(String?, String?, List<String>)>(
+                future: _resumenDe(t),
                 builder: (context, f) => TarjetaAlbum(
                   inicio: f.data?.$1,
                   fin: f.data?.$2,
+                  retos: f.data?.$3 ?? const <String>[],
                   fecha: t.creadaEn,
                   favorita: t.favorita,
                   onTap: () => _abrir(t),
@@ -141,10 +175,14 @@ class TarjetaAlbum extends StatelessWidget {
     required this.favorita,
     required this.onTap,
     required this.onFavorita,
+    this.retos = const <String>[],
   });
 
   final String? inicio;
   final String? fin;
+
+  /// Retos de los dibujos de la versión 3.
+  final List<String> retos;
   final DateTime? fecha;
   final bool favorita;
   final VoidCallback onTap;
@@ -218,6 +256,24 @@ class TarjetaAlbum extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (retos.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            for (final r in retos)
+                              Chip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(
+                                  'Reto: $r',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
