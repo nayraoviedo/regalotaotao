@@ -625,121 +625,130 @@ class DetallePeli extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = peli;
     final azul = AppTheme.azul;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        12 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: azul.withValues(alpha: 0.1)),
-                ),
-                child: DibujoPeli(p.tipo, size: 38),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  [p.tipo.label, if (p.donde.isNotEmpty) p.donde].join(' · '),
-                  style: const TextStyle(color: AppTheme.gris, fontSize: 13),
-                ),
-              ),
-              TextButton(onPressed: onEditar, child: const Text('Cambiar')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            p.titulo,
-            style: TextStyle(
-              color: azul,
-              fontWeight: FontWeight.w700,
-              fontSize: 22,
-              height: 1.2,
-            ),
-          ),
-          const SizedBox(height: 14),
-          SegmentedButton<EstadoPeli>(
-            segments: [
-              for (final e in p.tipo.estados)
-                ButtonSegment(value: e, label: Text(e.label)),
-            ],
-            selected: {p.estado},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => onCambiar(p.conEstado(s.first)),
-          ),
-          if (p.tipo.tieneCapitulos) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
+              Row(
                 children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: azul.withValues(alpha: 0.1)),
+                    ),
+                    child: DibujoPeli(p.tipo, size: 38),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      p.capitulo == 0
-                          ? 'Aún no empiezan'
-                          : p.capitulos == null
-                          ? 'Van en el capítulo ${p.capitulo}'
-                          : 'Van en el capítulo ${p.capitulo} de ${p.capitulos}',
-                      style: TextStyle(
-                        color: azul,
-                        fontWeight: FontWeight.w600,
+                      [
+                        p.tipo.label,
+                        if (p.donde.isNotEmpty) p.donde,
+                      ].join(' · '),
+                      style: const TextStyle(
+                        color: AppTheme.gris,
+                        fontSize: 13,
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Un capítulo menos',
-                    onPressed: p.capitulo == 0
-                        ? null
-                        : () => onCambiar(p.copyWith(capitulo: p.capitulo - 1)),
-                    icon: const Doodle(Icons.remove_rounded),
-                  ),
-                  IconButton.filledTonal(
-                    tooltip: 'Un capítulo más',
-                    onPressed: p.capitulos != null && p.capitulo >= p.capitulos!
-                        ? null
-                        : () => onCambiar(p.unCapituloMas()),
-                    icon: const Doodle(Icons.add_rounded),
-                  ),
+                  TextButton(onPressed: onEditar, child: const Text('Cambiar')),
                 ],
               ),
-            ),
-          ],
-          const SizedBox(height: 18),
-          SeccionResenas(
-            id: p.id,
-            resenas: p.resenas,
-            miUid: miUid,
-            partnerName: partnerName,
-            onGuardar: onResena,
-            pista: p.estado == EstadoPeli.vista
-                ? '¿Qué te pareció? Ponle estrellitas y cuéntale.'
-                : 'Puedes dejar tu reseña cuando quieras, aunque no lo '
-                      'terminen todavía.',
+              const SizedBox(height: 10),
+              Text(
+                p.titulo,
+                style: TextStyle(
+                  color: azul,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 22,
+                  height: 1.2,
+                ),
+              ),
+              const SizedBox(height: 14),
+              SegmentedButton<EstadoPeli>(
+                segments: [
+                  for (final e in p.tipo.estados)
+                    ButtonSegment(value: e, label: Text(e.label)),
+                ],
+                selected: {p.estado},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => onCambiar(p.conEstado(s.first)),
+              ),
+              if (p.tipo.tieneCapitulos) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          p.capitulo == 0
+                              ? 'Aún no empiezan'
+                              : p.capitulos == null
+                              ? 'Van en el capítulo ${p.capitulo}'
+                              : 'Van en el capítulo ${p.capitulo} de ${p.capitulos}',
+                          style: TextStyle(
+                            color: azul,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Un capítulo menos',
+                        onPressed: p.capitulo == 0
+                            ? null
+                            : () => onCambiar(
+                                p.copyWith(capitulo: p.capitulo - 1),
+                              ),
+                        icon: const Doodle(Icons.remove_rounded),
+                      ),
+                      IconButton.filledTonal(
+                        tooltip: 'Un capítulo más',
+                        onPressed:
+                            p.capitulos != null && p.capitulo >= p.capitulos!
+                            ? null
+                            : () => onCambiar(p.unCapituloMas()),
+                        icon: const Doodle(Icons.add_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              SeccionResenas(
+                id: p.id,
+                resenas: p.resenas,
+                miUid: miUid,
+                partnerName: partnerName,
+                onGuardar: onResena,
+                pista: p.estado == EstadoPeli.vista
+                    ? '¿Qué te pareció? Ponle estrellitas y cuéntale.'
+                    : 'Puedes dejar tu reseña cuando quieras, aunque no lo '
+                          'terminen todavía.',
+              ),
+              const SizedBox(height: 12),
+              Align(
+                child: TextButton(
+                  onPressed: onBorrar,
+                  style: TextButton.styleFrom(foregroundColor: AppTheme.gris),
+                  child: const Text('Quitar de la lista'),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          Align(
-            child: TextButton(
-              onPressed: onBorrar,
-              style: TextButton.styleFrom(foregroundColor: AppTheme.gris),
-              child: const Text('Quitar de la lista'),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

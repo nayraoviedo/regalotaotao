@@ -137,6 +137,7 @@ class _MiResenaState extends State<MiResena> {
             maxLength: Resena.maxTexto,
             maxLines: 3,
             minLines: 1,
+            scrollPadding: const EdgeInsets.only(bottom: 120),
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
               hintText: 'Lo que te pareció…',
