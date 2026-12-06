@@ -96,42 +96,42 @@ class ResenaJuntos extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        24,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            item.done
-                ? 'Lo hicieron juntos · ${item.category.toLowerCase()}'
-                : 'Nuestros planes · ${item.category.toLowerCase()}',
-            style: const TextStyle(color: AppTheme.gris, fontSize: 13),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                item.done
+                    ? 'Lo hicieron juntos · ${item.category.toLowerCase()}'
+                    : 'Nuestros planes · ${item.category.toLowerCase()}',
+                style: const TextStyle(color: AppTheme.gris, fontSize: 13),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                item.title,
+                style: TextStyle(
+                  color: AppTheme.azul,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 22,
+                  height: 1.2,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SeccionResenas(
+                id: item.id,
+                resenas: item.resenas,
+                miUid: uid,
+                partnerName: partnerName,
+                onGuardar: onGuardar,
+                pista: '¿Qué tal estuvo? Pónganle estrellitas.',
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            item.title,
-            style: TextStyle(
-              color: AppTheme.azul,
-              fontWeight: FontWeight.w700,
-              fontSize: 22,
-              height: 1.2,
-            ),
-          ),
-          const SizedBox(height: 16),
-          SeccionResenas(
-            id: item.id,
-            resenas: item.resenas,
-            miUid: uid,
-            partnerName: partnerName,
-            onGuardar: onGuardar,
-            pista: '¿Qué tal estuvo? Pónganle estrellitas.',
-          ),
-        ],
+        ),
       ),
     );
   }

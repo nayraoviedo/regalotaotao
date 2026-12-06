@@ -70,119 +70,126 @@ class DetalleRecomendacion extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = rec.media;
     final quien = _mia ? 'Tú le recomendaste' : '$partnerName te recomendó';
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          12 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppTheme.azul.withValues(alpha: 0.1),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppTheme.azul.withValues(alpha: 0.1),
+                      ),
+                    ),
+                    child: DibujoCategoria(rec.categoria, size: 36),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      '$quien · ${rec.categoria.label.toLowerCase()} · '
+                      '${fechaCorta(rec.dia)}',
+                      style: const TextStyle(
+                        color: AppTheme.gris,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
-                  child: DibujoCategoria(rec.categoria, size: 36),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    '$quien · ${rec.categoria.label.toLowerCase()} · '
-                    '${fechaCorta(rec.dia)}',
-                    style: const TextStyle(color: AppTheme.gris, fontSize: 13),
-                  ),
-                ),
-                if (onEditar != null)
-                  TextButton(onPressed: onEditar, child: const Text('Cambiar')),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              rec.titulo,
-              style: TextStyle(
-                color: AppTheme.azul,
-                fontWeight: FontWeight.w700,
-                fontSize: 22,
-                height: 1.2,
+                  if (onEditar != null)
+                    TextButton(
+                      onPressed: onEditar,
+                      child: const Text('Cambiar'),
+                    ),
+                ],
               ),
-            ),
-            if (rec.nota case final n?) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 12),
               Text(
-                '“$n”',
+                rec.titulo,
                 style: TextStyle(
                   color: AppTheme.azul,
-                  fontStyle: FontStyle.italic,
-                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 22,
+                  height: 1.2,
                 ),
               ),
-            ],
-            if (media != null) ...[
-              const SizedBox(height: 16),
-              if (media.reproducible && mostrarReproductor) Reproductor(media),
-              if (media.plataforma == Plataforma.spotify) ...[
+              if (rec.nota case final n?) ...[
                 const SizedBox(height: 6),
-                const Text(
-                  'Si no tienes la sesión de Spotify abierta aquí, se '
-                  'escuchan 30 segundos de cada canción. Para escucharla '
-                  'entera, ábrela en Spotify.',
-                  style: TextStyle(color: AppTheme.gris, fontSize: 12),
+                Text(
+                  '“$n”',
+                  style: TextStyle(
+                    color: AppTheme.azul,
+                    fontStyle: FontStyle.italic,
+                    height: 1.35,
+                  ),
                 ),
               ],
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => launchUrl(
-                  Uri.parse(media.url),
-                  mode: LaunchMode.externalApplication,
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.azul,
-                  shape: const StadiumBorder(),
-                  side: BorderSide(color: AppTheme.azul.withValues(alpha: 0.3)),
-                ),
-                icon: const Doodle(Icons.open_in_new_rounded, size: 18),
-                label: Text(switch (media.plataforma) {
-                  Plataforma.spotify => 'Abrir en Spotify',
-                  Plataforma.youtube => 'Abrir en YouTube',
-                  Plataforma.otro => 'Abrir el link',
-                }),
-              ),
-            ],
-            if (!_mia) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => onGusto(!rec.gusto),
-                  icon: Doodle(
-                    rec.gusto ? Icons.favorite : Icons.favorite_border,
-                    color: _coral,
+              if (media != null) ...[
+                const SizedBox(height: 16),
+                if (media.reproducible && mostrarReproductor)
+                  Reproductor(media),
+                if (media.plataforma == Plataforma.spotify) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Si no tienes la sesión de Spotify abierta aquí, se '
+                    'escuchan 30 segundos de cada canción. Para escucharla '
+                    'entera, ábrela en Spotify.',
+                    style: TextStyle(color: AppTheme.gris, fontSize: 12),
                   ),
-                  label: Text(rec.gusto ? 'Te gustó' : 'Me gustó'),
+                ],
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => launchUrl(
+                    Uri.parse(media.url),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.azul,
+                    shape: const StadiumBorder(),
+                    side: BorderSide(
+                      color: AppTheme.azul.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  icon: const Doodle(Icons.open_in_new_rounded, size: 18),
+                  label: Text(switch (media.plataforma) {
+                    Plataforma.spotify => 'Abrir en Spotify',
+                    Plataforma.youtube => 'Abrir en YouTube',
+                    Plataforma.otro => 'Abrir el link',
+                  }),
                 ),
+              ],
+              if (!_mia) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => onGusto(!rec.gusto),
+                    icon: Doodle(
+                      rec.gusto ? Icons.favorite : Icons.favorite_border,
+                      color: _coral,
+                    ),
+                    label: Text(rec.gusto ? 'Te gustó' : 'Me gustó'),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SeccionResenas(
+                id: '${rec.dia}_${rec.from}',
+                resenas: rec.resenas,
+                miUid: miUid,
+                partnerName: partnerName,
+                onGuardar: onResena,
               ),
             ],
-            const SizedBox(height: 16),
-            SeccionResenas(
-              id: '${rec.dia}_${rec.from}',
-              resenas: rec.resenas,
-              miUid: miUid,
-              partnerName: partnerName,
-              onGuardar: onResena,
-            ),
-          ],
+          ),
         ),
       ),
     );

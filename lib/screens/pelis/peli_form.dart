@@ -149,103 +149,103 @@ class _PeliFormState extends State<PeliForm> {
   @override
   Widget build(BuildContext context) {
     final nueva = widget.actual == null;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            nueva ? '¿Qué van a ver juntos?' : 'Cambiar los datos',
-            style: TextStyle(
-              color: AppTheme.azul,
-              fontWeight: FontWeight.w700,
-              fontSize: 20,
-            ),
-          ),
-          _etiqueta('Es un…'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final t in TipoPeli.todos)
-                ChoiceChip(
-                  selected: _tipo == t,
-                  onSelected: (_) => setState(() => _tipo = t),
-                  avatar: DibujoPeli(t, size: 20),
-                  label: Text(t.label),
-                  showCheckmark: false,
+              Text(
+                nueva ? '¿Qué van a ver juntos?' : 'Cambiar los datos',
+                style: TextStyle(
+                  color: AppTheme.azul,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 20,
                 ),
-            ],
-          ),
-          _etiqueta('Título'),
-          TextField(
-            controller: _titulo,
-            maxLength: Peli.maxTitulo,
-            autofocus: nueva && widget.titulo.isEmpty,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: _deco(_tipo.pista),
-          ),
-          _etiqueta('¿En qué van?'),
-          SegmentedButton<EstadoPeli>(
-            segments: [
-              for (final e in _tipo.estados)
-                ButtonSegment(value: e, label: Text(e.label)),
-            ],
-            selected: {_estadoVisible},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() => _elegir(s.first)),
-          ),
-          if (_tipo.tieneCapitulos) ...[
-            _etiqueta('¿En qué capítulo van?'),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('capitulo'),
-                    controller: _capitulo,
-                    keyboardType: TextInputType.number,
-                    maxLength: 4,
-                    decoration: _deco('0 si no empiezan'),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text('de', style: TextStyle(color: AppTheme.azul)),
-                ),
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('capitulos'),
-                    controller: _capitulos,
-                    keyboardType: TextInputType.number,
-                    maxLength: 4,
-                    decoration: _deco('Total (si sabes)'),
-                  ),
+              ),
+              _etiqueta('Es un…'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final t in TipoPeli.todos)
+                    ChoiceChip(
+                      selected: _tipo == t,
+                      onSelected: (_) => setState(() => _tipo = t),
+                      avatar: DibujoPeli(t, size: 20),
+                      label: Text(t.label),
+                      showCheckmark: false,
+                    ),
+                ],
+              ),
+              _etiqueta('Título'),
+              TextField(
+                controller: _titulo,
+                maxLength: Peli.maxTitulo,
+                autofocus: nueva && widget.titulo.isEmpty,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: _deco(_tipo.pista),
+              ),
+              _etiqueta('¿En qué van?'),
+              SegmentedButton<EstadoPeli>(
+                segments: [
+                  for (final e in _tipo.estados)
+                    ButtonSegment(value: e, label: Text(e.label)),
+                ],
+                selected: {_estadoVisible},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => setState(() => _elegir(s.first)),
+              ),
+              if (_tipo.tieneCapitulos) ...[
+                _etiqueta('¿En qué capítulo van?'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('capitulo'),
+                        controller: _capitulo,
+                        keyboardType: TextInputType.number,
+                        maxLength: 4,
+                        decoration: _deco('0 si no empiezan'),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text('de', style: TextStyle(color: AppTheme.azul)),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('capitulos'),
+                        controller: _capitulos,
+                        keyboardType: TextInputType.number,
+                        maxLength: 4,
+                        decoration: _deco('Total (si sabes)'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
-          _etiqueta('¿Dónde lo ven? (opcional)'),
-          TextField(
-            controller: _donde,
-            maxLength: Peli.maxDonde,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: _deco('Netflix, Viki, iQIYI, en la tele…'),
+              _etiqueta('¿Dónde lo ven? (opcional)'),
+              TextField(
+                controller: _donde,
+                maxLength: Peli.maxDonde,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: _deco('Netflix, Viki, iQIYI, en la tele…'),
+              ),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: _titulo.text.trim().isEmpty ? null : _guardar,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(nueva ? 'Agregar a nuestra lista' : 'Guardar'),
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
-          FilledButton(
-            onPressed: _titulo.text.trim().isEmpty ? null : _guardar,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              shape: const StadiumBorder(),
-            ),
-            child: Text(nueva ? 'Agregar a nuestra lista' : 'Guardar'),
-          ),
-        ],
+        ),
       ),
     );
   }

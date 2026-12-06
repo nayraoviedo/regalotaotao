@@ -272,6 +272,65 @@ void main() {
     expect(guardada?.texto, 'Preciosa');
   });
 
+  testWidgets('el campo de la reseña queda encima del teclado', (tester) async {
+    const altoTeclado = 300.0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                builder: (_) => DetalleRecomendacion(
+                  rec: rec(
+                    cat: CategoriaRecomendacion.pelicula,
+                    titulo: 'Chihiro',
+                  ),
+                  miUid: 'a',
+                  partnerName: 'Xixi',
+                  onGusto: (_) {},
+                  onResena: (_) async {},
+                  onEditar: null,
+                  mostrarReproductor: false,
+                ),
+              ),
+              child: const Text('abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+
+    final campo = find.descendant(
+      of: find.byType(MiResena),
+      matching: find.byType(TextField),
+    );
+    await tester.tap(campo);
+    await tester.pump();
+
+    // Al enfocar, aparece el teclado: Flutter debe subir el campo.
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: altoTeclado * tester.view.devicePixelRatio,
+    );
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+
+    final pantalla =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final bordeTeclado = pantalla - altoTeclado;
+    expect(tester.getRect(campo).bottom, lessThanOrEqualTo(bordeTeclado));
+    expect(
+      tester
+          .getRect(find.widgetWithText(FilledButton, 'Guardar reseña'))
+          .bottom,
+      lessThanOrEqualTo(bordeTeclado),
+    );
+  });
+
   testWidgets('historial con filtro por categoría', (tester) async {
     CategoriaRecomendacion? filtro;
     Widget lista() => MaterialApp(
