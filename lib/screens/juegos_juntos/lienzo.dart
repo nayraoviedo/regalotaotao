@@ -24,6 +24,8 @@ class Lienzo extends StatefulWidget {
     this.siguiente = 0,
     this.redondeo = 22,
     this.bote = false,
+    this.oculto = false,
+    this.bloqueado = false,
   });
 
   final List<Trazo> trazos;
@@ -41,6 +43,12 @@ class Lienzo extends StatefulWidget {
 
   /// Con el bote de pintura, tocar rellena el área en lugar de dibujar.
   final bool bote;
+
+  /// Reto "a ciegas": no se ven los trazos mientras se dibuja.
+  final bool oculto;
+
+  /// Reto "una sola línea": ya no se aceptan más trazos.
+  final bool bloqueado;
 
   @override
   State<Lienzo> createState() => _LienzoState();
@@ -82,6 +90,7 @@ class _LienzoState extends State<Lienzo> {
   );
 
   void _abajo(PointerDownEvent e, double lado) {
+    if (widget.bloqueado) return;
     _dedos[e.pointer] = e.localPosition;
     if (_dedos.length == 1) {
       _zoom = false;
@@ -238,11 +247,13 @@ class _LienzoState extends State<Lienzo> {
   @override
   Widget build(BuildContext context) {
     final actual = _actual;
-    final visibles = [
-      for (final t in widget.trazos)
-        if (t.n >= widget.borradoHasta && t.n != actual?.n) t,
-      ?actual,
-    ];
+    final visibles = widget.oculto
+        ? const <Trazo>[]
+        : [
+            for (final t in widget.trazos)
+              if (t.n >= widget.borradoHasta && t.n != actual?.n) t,
+            ?actual,
+          ];
     return LayoutBuilder(
       builder: (context, c) {
         final lado = math.min(c.maxWidth, c.maxHeight);

@@ -1175,7 +1175,7 @@ service cloud.firestore {
           && request.resource.data.progreso == {}
           && request.resource.data.estado == 'jugando'
           && request.resource.data.creadaEn == request.time
-          && request.resource.data.get('version', 1) in [1, 2];
+          && request.resource.data.get('version', 1) in [1, 2, 3];
         // Guardarla (o sacarla) del álbum de favoritas.
         function favorita() {
           return resource.data.estado == 'terminada'
@@ -1217,10 +1217,11 @@ service cloud.firestore {
         allow update: if isMember(coupleId) && (juega() || cobraPartida() || favorita() || chatea() || corazon());
         allow delete: if false;
 
-        // Versión vieja: frase (0, 2, 4) o dibujo (1, 3); pasos 0, 1 y 3
-        // del dueño, 2 y 4 de su pareja. Versión nueva: 0 frase del dueño,
-        // 1 dibujo de la pareja, 2 descripción del dueño, 3 dibujo de la
-        // pareja; el turno es el número de paso.
+        // v1: frase (0, 2, 4) o dibujo (1, 3); pasos 0, 1 y 3 del dueño,
+        // 2 y 4 de su pareja. v2: 0 frase del dueño, 1 dibujo de la pareja,
+        // 2 descripción del dueño, 3 dibujo de la pareja. v3: 0 dibujo con
+        // la frase secreta, 1 descripción, 2 dibujo, 3 texto final. En v2 y
+        // v3 el turno es el número de paso.
         match /pasos/{pasoId} {
           function partida() {
             return get(/databases/$(database)/documents/couples/$(coupleId)/telefonos/$(partidaId)).data;
@@ -1230,7 +1231,10 @@ service cloud.firestore {
             let n = d.n;
             let v = partida().get('version', 1);
             let nuevo = v >= 2;
-            let dibujo = n == 1 || n == 3;
+            let v3 = v >= 3;
+            // En la v3 los dibujos son 0 y 2; en la v1/v2 son 1 y 3.
+            let dibujo = v3 ? (n == 0 || n == 2) : (n == 1 || n == 3);
+            let retos = ['unaLinea', 'aCiegas', 'unColor', 'rapido', 'alReves'];
             return n is int && n >= 0 && n <= (nuevo ? 3 : 4)
               && d.por == me()
               && pasoId == d.cadena + '_' + string(n)
@@ -1240,14 +1244,29 @@ service cloud.firestore {
               && partida().estado == 'jugando'
               && partida().progreso.get(me(), 0) == (nuevo ? n : [0, 0, 1, 2, 3][n])
               && (dibujo
-                ? d.keys().hasOnly(['cadena', 'n', 'por', 'trazos'])
-                  && d.trazos is list && d.trazos.size() <= 400
-                : nuevo && n == 2
-                  ? d.keys().hasOnly(['cadena', 'n', 'por', 'texto', 'palabra'])
-                    && d.texto is string && d.texto.size() > 0 && d.texto.size() <= 80
-                    && d.palabra is string && d.palabra.size() > 0 && d.palabra.size() <= 20
-                  : d.keys().hasOnly(['cadena', 'n', 'por', 'texto'])
-                    && d.texto is string && d.texto.size() > 0 && d.texto.size() <= 80);
+                ? (v3
+                  ? d.keys().hasOnly(['cadena', 'n', 'por', 'trazos', 'reto', 'frase'])
+                    && d.trazos is list && d.trazos.size() <= 400
+                    && (n == 0
+                      ? d.keys().hasAll(['frase'])
+                        && d.frase is string && d.frase.size() > 0 && d.frase.size() <= 80
+                      : !('frase' in d))
+                    && (!('reto' in d) || d.reto in retos)
+                  : d.keys().hasOnly(['cadena', 'n', 'por', 'trazos'])
+                    && d.trazos is list && d.trazos.size() <= 400)
+                : v3
+                  ? (n == 1
+                    ? d.keys().hasOnly(['cadena', 'n', 'por', 'texto', 'palabra'])
+                      && d.texto is string && d.texto.size() > 0 && d.texto.size() <= 80
+                      && d.palabra is string && d.palabra.size() > 0 && d.palabra.size() <= 20
+                    : d.keys().hasOnly(['cadena', 'n', 'por', 'texto'])
+                      && d.texto is string && d.texto.size() > 0 && d.texto.size() <= 80)
+                  : nuevo && n == 2
+                    ? d.keys().hasOnly(['cadena', 'n', 'por', 'texto', 'palabra'])
+                      && d.texto is string && d.texto.size() > 0 && d.texto.size() <= 80
+                      && d.palabra is string && d.palabra.size() > 0 && d.palabra.size() <= 20
+                    : d.keys().hasOnly(['cadena', 'n', 'por', 'texto'])
+                      && d.texto is string && d.texto.size() > 0 && d.texto.size() <= 80);
           }
           allow read: if isMember(coupleId);
           allow create: if isMember(coupleId) && pasoValido();

@@ -33,12 +33,13 @@ class Telefono {
   });
 
   static const turnos = 4;
-  static const versionActual = 2;
+  static const versionActual = 3;
   static const pasosNuevos = 4;
   static const pasosViejos = 5;
-  static const segundosParaVerDibujo = 6;
-  static const segundosParaDibujar = 20;
+  static const segundosParaVerDibujo = 4;
+  static const segundosParaDibujar = 40;
   static const segundosParaDescribir = 20;
+  static const segundosRetoRapido = 10;
 
   /// Chat de la partida.
   static const maxMensajes = 150;
@@ -90,20 +91,46 @@ class Telefono {
 
   bool puedeCobrar(String uid) => terminada && !cobros.containsKey(uid);
 
-  static int pasosDe(int version) =>
-      version >= versionActual ? pasosNuevos : pasosViejos;
+  static int pasosDe(int version) => version >= 2 ? pasosNuevos : pasosViejos;
 
   /// El turno de cada paso de la cadena.
   static int turnoDe(int paso, [int version = 1]) {
-    if (version >= versionActual) return paso;
+    if (version >= 2) return paso;
     return const [0, 0, 1, 2, 3][paso];
   }
 
   /// Si el paso lo hace quien es dueño de la cadena.
   static bool delDueno(int paso, [int version = 1]) {
-    if (version >= versionActual) return paso == 0 || paso == 2;
+    if (version >= 2) return paso == 0 || paso == 2;
     return paso != 2 && paso != 4;
   }
+
+  /// Reto estable de un dibujo: la misma partida, persona y turno dan
+  /// siempre el mismo reto (aunque salgan y vuelvan a entrar).
+  static int semillaReto(String telefonoId, String uid, int turno) {
+    var h = 0x811c9dc5;
+    for (final c in '$telefonoId|$uid|$turno'.codeUnits) {
+      h ^= c;
+      h = (h * 0x01000193) & 0x7fffffff;
+    }
+    return h;
+  }
+
+  static RetoDibujo retoPara(String telefonoId, String uid, int turno) {
+    final retos = [
+      for (final r in RetoDibujo.values)
+        if (r != RetoDibujo.ninguna) r,
+    ];
+    return retos[semillaReto(telefonoId, uid, turno) % retos.length];
+  }
+
+  static int colorDelReto(String telefonoId, String uid, int turno, int n) =>
+      (semillaReto(telefonoId, uid, turno) ~/ 7) % n;
+
+  /// La frase secreta que la app le da a quien dibuja el paso 0. También
+  /// es estable para que no cambie si cierran y vuelven a abrir.
+  static String fraseSecreta(String telefonoId, String uid, int turno) =>
+      frases[semillaReto('frase|$telefonoId', uid, turno) % frases.length];
 
   static String idPaso(String cadena, int paso) => '${cadena}_$paso';
 
@@ -272,6 +299,39 @@ class Telefono {
   ];
 }
 
+/// Reto al azar de un dibujo (versión 3). [ninguna] no se guarda en el
+/// documento del paso.
+enum RetoDibujo {
+  ninguna('', 'Sin reto'),
+  unaLinea('unaLinea', 'Una sola línea'),
+  aCiegas('aCiegas', 'A ciegas'),
+  unColor('unColor', 'Un solo color'),
+  rapido('rapido', 'Rápido'),
+  alReves('alReves', 'Pantalla al revés');
+
+  const RetoDibujo(this.codigo, this.nombre);
+
+  /// Valor que se guarda en el campo `reto` (vacío para [ninguna]).
+  final String codigo;
+  final String nombre;
+
+  String get ayuda => switch (this) {
+    ninguna => 'Dibuja como siempre.',
+    unaLinea => 'Al levantar el dedo ya no puedes dibujar más.',
+    aCiegas => 'No ves los trazos hasta terminar.',
+    unColor => 'Solo puedes usar un color.',
+    rapido => 'Tienes $Telefono.segundosRetoRapido segundos.',
+    alReves => 'El papel está al revés.',
+  };
+
+  static RetoDibujo? porCodigo(String? codigo) {
+    for (final r in values) {
+      if (r.codigo == codigo) return r;
+    }
+    return null;
+  }
+}
+
 /// Un paso de una cadena: una frase o un dibujo.
 class PasoTelefono {
   const PasoTelefono({
@@ -280,7 +340,10 @@ class PasoTelefono {
     required this.por,
     this.texto,
     this.palabra,
+    this.frase,
+    this.reto,
     this.trazos = const [],
+    this.version = 1,
   });
 
   final String cadena;
@@ -288,11 +351,25 @@ class PasoTelefono {
   final String por;
   final String? texto;
 
-  /// Palabra obligatoria del paso de describir (solo versión nueva).
+  /// Palabra obligatoria del paso de describir (versión 2 y 3).
   final String? palabra;
+
+  /// Frase secreta original (solo el dibujo del paso 0 de la versión 3).
+  final String? frase;
+
+  /// Código de [RetoDibujo] (solo dibujos de la versión 3).
+  final String? reto;
   final List<Trazo> trazos;
 
-  bool get esDibujo => paso == 1 || paso == 3;
+  /// Versión de la partida: decide qué pasos son dibujos.
+  final int version;
+
+  static bool dibujoEn(int version, int paso) =>
+      version >= 3 ? paso == 0 || paso == 2 : paso == 1 || paso == 3;
+
+  bool get esDibujo => dibujoEn(version, paso);
+
+  RetoDibujo? get retoDibujo => RetoDibujo.porCodigo(reto);
 
   Map<String, Object> toMap() => {
     'cadena': cadena,
@@ -300,13 +377,18 @@ class PasoTelefono {
     'por': por,
     'texto': ?texto,
     'palabra': ?palabra,
+    'frase': ?frase,
+    'reto': ?reto,
     if (esDibujo)
       'trazos': [
         for (final t in trazos) {'p': t.puntos, 'c': t.color, 'g': t.grosor},
       ],
   };
 
-  static PasoTelefono? fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
+  static PasoTelefono? fromDoc(
+    DocumentSnapshot<Map<String, dynamic>> d, {
+    int version = 1,
+  }) {
     final m = d.data();
     if (m == null) return null;
     final lista = (m['trazos'] as List?) ?? const [];
@@ -316,6 +398,9 @@ class PasoTelefono {
       por: m['por'] as String? ?? '',
       texto: m['texto'] as String?,
       palabra: m['palabra'] as String?,
+      frase: m['frase'] as String?,
+      reto: m['reto'] as String?,
+      version: version,
       trazos: [
         for (var i = 0; i < lista.length; i++)
           if (lista[i] case final Map t)

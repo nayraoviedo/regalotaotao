@@ -328,6 +328,62 @@ void main() {
       expect(t.corazon('a', 'a'), isNull);
     });
 
+    test('la versión 3 usa dibujos en los pasos 0 y 2', () {
+      const t = Telefono(id: 't', por: 'a', version: 3);
+      expect(t.pasos, 4);
+      expect(Telefono.pasosDe(3), 4);
+      expect(
+        [for (var p = 0; p < 4; p++) Telefono.turnoDe(p, 3)],
+        [0, 1, 2, 3],
+      );
+      expect(Telefono.delDueno(0, 3), isTrue);
+      expect(Telefono.delDueno(1, 3), isFalse);
+      expect(Telefono.delDueno(2, 3), isTrue);
+      expect(Telefono.delDueno(3, 3), isFalse);
+      for (var p = 0; p < 4; p++) {
+        expect(
+          PasoTelefono(version: 3, cadena: 'a', paso: p, por: 'a').esDibujo,
+          p == 0 || p == 2,
+        );
+        expect(
+          PasoTelefono(version: 2, cadena: 'a', paso: p, por: 'a').esDibujo,
+          p == 1 || p == 3,
+        );
+      }
+      expect(
+        PasoTelefono(version: 1, cadena: 'a', paso: 0, por: 'a').esDibujo,
+        isFalse,
+      );
+    });
+
+    test('el reto se sortea con una semilla estable', () {
+      final a = Telefono.retoPara('partida', 'ana', 0);
+      final b = Telefono.retoPara('partida', 'ana', 0);
+      expect(a, b);
+      expect(RetoDibujo.values, contains(a));
+      expect(a, isNot(RetoDibujo.ninguna));
+      final otra = Telefono.retoPara('partida', 'ana', 2);
+      expect(Telefono.retoPara('partida', 'ana', 2), otra);
+      expect(
+        Telefono.colorDelReto('partida', 'ana', 0, 5),
+        Telefono.colorDelReto('partida', 'ana', 0, 5),
+      );
+      final frase = Telefono.fraseSecreta('partida', 'ana', 0);
+      expect(Telefono.frases, contains(frase));
+      expect(Telefono.fraseSecreta('partida', 'ana', 0), frase);
+      const paso = PasoTelefono(
+        cadena: 'a',
+        paso: 0,
+        por: 'a',
+        version: 3,
+        frase: 'Un gato secreto',
+        reto: 'aCiegas',
+      );
+      expect(paso.toMap()['frase'], 'Un gato secreto');
+      expect(paso.toMap()['reto'], 'aCiegas');
+      expect(paso.retoDibujo, RetoDibujo.aCiegas);
+    });
+
     test('la palabra obligatoria se conserva al guardar', () {
       expect(Telefono.textoConPalabra('un perro', 'luna'), 'un perro luna');
       expect(
@@ -414,6 +470,63 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Un pulpo con guitarra'), findsOneWidget);
       expect(find.text('Beto escribió'), findsOneWidget);
+    });
+
+    testWidgets('la versión 3 revela la frase secreta y los retos', (t) async {
+      await t.binding.setSurfaceSize(const Size(400, 2200));
+      await t.pumpWidget(
+        app(
+          Revelacion(
+            version: 3,
+            pasos: [
+              const PasoTelefono(
+                cadena: 'a',
+                paso: 0,
+                por: 'a',
+                version: 3,
+                frase: 'Un gato secreto',
+                reto: 'aCiegas',
+                trazos: [
+                  Trazo(n: 0, puntos: [10, 10, 500, 500], color: 0, grosor: 14),
+                ],
+              ),
+              const PasoTelefono(
+                cadena: 'a',
+                paso: 1,
+                por: 'b',
+                version: 3,
+                texto: 'Un perro en la luna',
+                palabra: 'luna',
+              ),
+              const PasoTelefono(
+                cadena: 'a',
+                paso: 2,
+                por: 'a',
+                version: 3,
+                reto: 'rapido',
+                trazos: [
+                  Trazo(n: 0, puntos: [20, 20, 400, 400], color: 1, grosor: 7),
+                ],
+              ),
+              const PasoTelefono(
+                cadena: 'a',
+                paso: 3,
+                por: 'b',
+                version: 3,
+                texto: 'Una pizza voladora',
+              ),
+            ],
+            uid: 'a',
+            partnerName: 'Beto',
+          ),
+        ),
+      );
+      expect(find.text('Un gato secreto'), findsWidgets);
+      expect(find.text('Una pizza voladora'), findsWidgets);
+      expect(find.text('Reto: A ciegas'), findsOneWidget);
+      expect(find.text('Reto: Rápido'), findsOneWidget);
+      expect(find.text('Beto describió'), findsOneWidget);
+      expect(find.text('Beto creyó que era'), findsOneWidget);
     });
   });
 }
