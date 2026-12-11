@@ -8,6 +8,7 @@ import '../../services/datos_curiosos_service.dart';
 import '../../services/user_service.dart';
 import '../../theme.dart';
 import '../../widgets/user_avatar.dart';
+import '../calendario/calendario_screen.dart';
 import '../capsula/capsula_inicio.dart';
 import 'dato_del_dia.dart';
 import 'fondo_flotante.dart';
@@ -67,6 +68,19 @@ class TogetherScreen extends StatelessWidget {
                 partner: partnerSnap.data,
                 onCambiarFecha: () => _elegirFecha(context, c),
                 datosPareja: datosSnap.data,
+                calendario: meSnap.data == null
+                    ? null
+                    : CalendarioAcceso(
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => CalendarioScreen(
+                              me: meSnap.data!,
+                              couple: c,
+                              partner: partnerSnap.data,
+                            ),
+                          ),
+                        ),
+                      ),
                 capsula: CapsulaAcceso(
                   coupleId: c.id,
                   uid: myUid,
@@ -104,6 +118,7 @@ class DiasJuntosView extends StatelessWidget {
     required this.onCambiarFecha,
     this.hoy,
     this.datosPareja,
+    this.calendario,
     this.capsula,
   });
 
@@ -118,6 +133,9 @@ class DiasJuntosView extends StatelessWidget {
 
   /// Solo para pruebas; por defecto es hoy.
   final DateTime? hoy;
+
+  /// Tarjeta de "Nuestro calendario".
+  final Widget? calendario;
 
   /// Tarjeta de la cápsula del tiempo (abajo de todo).
   final Widget? capsula;
@@ -176,8 +194,12 @@ class DiasJuntosView extends StatelessWidget {
                             total: DatoCurioso.ordenados(datosPareja!).length,
                           ),
                         ],
-                        if (capsula case final c?) ...[
+                        if (calendario case final c?) ...[
                           const SizedBox(height: 24),
+                          c,
+                        ],
+                        if (capsula case final c?) ...[
+                          SizedBox(height: calendario == null ? 24 : 12),
                           c,
                         ],
                       ],

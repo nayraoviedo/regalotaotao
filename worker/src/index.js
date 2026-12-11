@@ -489,13 +489,33 @@ const NOMBRES_CASITA = {
 // Cada tipo dice en qué colección está el documento, quién debe haberlo
 // creado, a quién va y qué texto se envía.
 const KINDS = {
+  // Pregunta del día: avisa cuando contesta el primero ("¿Y tú?") y cuando
+  // contesta el segundo (ya pueden ver la respuesta del otro).
   pregunta: {
     collection: "dailyAnswers",
-    check: (d, uid, partner) => Boolean(d.answers?.[uid]) && !d.answers?.[partner],
+    check: (d, uid) => Boolean(d.answers?.[uid]),
+    // "enviado" es la clave de siempre para el primer aviso.
+    dedupeKey: (d) =>
+      Object.values(d.answers || {}).filter(Boolean).length >= 2 ? "ambos" : "enviado",
+    message: (name, d) =>
+      Object.values(d.answers || {}).filter(Boolean).length >= 2
+        ? {
+            title: "💌 Pregunta del día",
+            body: `${name} también respondió la pregunta de hoy. Entra a ver qué dijo 💌`,
+          }
+        : {
+            title: "💌 Pregunta del día",
+            body: `${name} ya contestó la pregunta de hoy. ¿Y tú? 💌`,
+          },
+  },
+  // Un plan nuevo en el calendario de los dos.
+  plan: {
+    collection: "planes",
+    check: (d, uid) => d.creadoPor === uid,
     dedupeKey: () => "enviado",
-    message: (name) => ({
-      title: "💌 Pregunta del día",
-      body: `${name} ya contestó la pregunta de hoy. ¿Y tú? 💌`,
+    message: (name, d) => ({
+      title: d.tipo === "vernos" ? "💞 ¡Un plan para verse!" : "📅 Un plan nuevo",
+      body: `${name} agregó al calendario: ${String(d.titulo || "un plan").slice(0, 60)}`,
     }),
   },
   missYou: {
@@ -737,7 +757,7 @@ const KINDS = {
     dedupeKey: (d) => `${d.estado}-${JSON.stringify(
       Object.entries(d.progreso || {}).sort(([a], [b]) => (a < b ? -1 : 1)),
     )}`,
-    message: (name, d) =>
+    message: (name, d, uid, partner) =>
       d.estado === "terminada"
         ? {
             title: "📞 ¡Ya pueden ver sus frases!",
@@ -746,12 +766,12 @@ const KINDS = {
         : Object.keys(d.progreso || {}).length === 0
           ? {
               title: "📞 ¿Un teléfono descompuesto?",
-              body: `${name} empezó una partida. Escribe una frase secreta`,
+              body:
+                (d.version || 1) >= 3
+                  ? `${name} empezó una partida. Entra a dibujar tu frase secreta`
+                  : `${name} empezó una partida. Escribe una frase secreta`,
             }
-          : {
-              title: "📞 ¡Te toca!",
-              body: `${name} ya hizo su parte del teléfono descompuesto`,
-            },
+          : { title: "📞 ¡Te toca!", body: textoTurnoTelefono(name, d, partner) },
   },
   // Tu pareja abrió la nota privada que le compartiste. Aquí quien llama
   // es quien la leyó, y el aviso va para quien la escribió.
@@ -838,6 +858,19 @@ function regalosEspeciales(d) {
   return cosas.length === 1 ? cosas[0] : `${cosas.slice(0, -1).join(", ")} y ${cosas.at(-1)}`;
 }
 
+// Qué le toca hacer a quien recibe el aviso del teléfono (versión 3: el
+// turno que sigue es el número de turnos que ya hizo).
+export function textoTurnoTelefono(name, d, destino) {
+  if ((d.version || 1) < 3) return `${name} ya hizo su parte del teléfono descompuesto`;
+  const turno = (d.progreso || {})[destino] || 0;
+  return [
+    `${name} ya dibujó su frase. Entra a dibujar la tuya`,
+    `${name} ya dibujó su frase. Entra a ver su dibujo y descríbelo`,
+    `${name} describió tu dibujo. Entra a dibujar lo que dijo`,
+    `${name} ya hizo su último dibujo. Entra a adivinar su frase secreta`,
+  ][Math.min(turno, 3)];
+}
+
 async function handleNotify(sa, uid, kind, coupleId, docId) {
   const spec = KINDS[kind];
   const fs = firestore(sa);
@@ -880,7 +913,7 @@ async function handleNotify(sa, uid, kind, coupleId, docId) {
   const tokens = [...new Set((recipient?.data.fcmTokens || []).filter(Boolean))];
   if (tokens.length === 0) return { status: 200, body: { ok: true, enviados: 0 } };
 
-  const msg = spec.message(name, doc.data);
+  const msg = spec.message(name, doc.data, uid, partner);
   const results = await Promise.all(tokens.map((t) => sendPush(sa, t, msg)));
   const dead = tokens.filter((_, i) => results[i] === "dead");
   if (dead.length) await fs.removeFromArray(`users/${partner}`, "fcmTokens", dead);

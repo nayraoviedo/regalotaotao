@@ -185,3 +185,36 @@ test("pareja desvinculada: ni notas de los dos, ni cartas, ni cápsulas avisan",
   await revisarRecordatorios(m.deps, AHORA);
   assert.deepEqual(m.sent, [["ana", "⏰ Recordatorio", "Tomar agua"]]);
 });
+
+test("planes del calendario: avisan a los dos, una hora antes o ese día", async () => {
+  const m = mundo({
+    "couples/c1/planes/p1": {
+      titulo: "Videollamada", tipo: "llamada", todoElDia: false, creadoPor: "ana",
+      en: hace(-60), avisarEn: hace(0),
+    },
+    "couples/c1/planes/p2": {
+      titulo: "Nos vemos en el aeropuerto", tipo: "vernos", todoElDia: true, creadoPor: "beto",
+      en: hace(600), avisarEn: hace(1),
+    },
+    "couples/c1/planes/p3": {
+      titulo: "Todavía no", tipo: "otro", todoElDia: false, creadoPor: "ana",
+      en: hace(-200), avisarEn: hace(-140),
+    },
+    "couples/c1/planes/p4": {
+      titulo: "De un intruso", tipo: "otro", todoElDia: true, creadoPor: "intruso",
+      en: hace(5), avisarEn: hace(5),
+    },
+  });
+  const r = await revisarRecordatorios(m.deps, AHORA);
+  assert.equal(r.enviados, 4);
+  assert.deepEqual(m.sent.sort(), [
+    ["ana", "💞 ¡Hoy se ven!", "Nos vemos en el aeropuerto"],
+    ["ana", "📅 Su plan de hoy", "En una hora: Videollamada"],
+    ["beto", "💞 ¡Hoy se ven!", "Nos vemos en el aeropuerto"],
+    ["beto", "📅 Su plan de hoy", "En una hora: Videollamada"],
+  ]);
+  assert.ok(m.docs["couples/c1/planes/p3"].avisarEn);
+  m.sent.length = 0;
+  await revisarRecordatorios(m.deps, AHORA);
+  assert.deepEqual(m.sent, []);
+});
