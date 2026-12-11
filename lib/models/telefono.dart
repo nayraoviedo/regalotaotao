@@ -132,6 +132,31 @@ class Telefono {
   static String fraseSecreta(String telefonoId, String uid, int turno) =>
       frases[semillaReto('frase|$telefonoId', uid, turno) % frases.length];
 
+  /// Versión 3: lo que hace cada uno en cada turno (para el camino que se
+  /// ve arriba mientras juegan).
+  static const nombresTurno = <String>[
+    'Dibujas',
+    'Describes',
+    'Dibujas',
+    'Adivinas',
+  ];
+
+  /// Versión 3: el turno explicado en una frase corta.
+  static String queHagoEn(int turno, String pareja) => switch (turno) {
+    0 => 'Dibujas la frase secreta que te da la app.',
+    1 => 'Miras el dibujo de $pareja y lo describes de memoria.',
+    2 => 'Dibujas lo que $pareja describió de tu dibujo.',
+    _ => 'Miras el último dibujo de $pareja y adivinas su frase secreta.',
+  };
+
+  /// Versión 3: lo que está haciendo la pareja en su turno [turno].
+  static String queHaceEn(int turno, String pareja) => switch (turno) {
+    0 => '$pareja está dibujando su frase secreta',
+    1 => '$pareja está describiendo tu dibujo',
+    2 => '$pareja está dibujando lo que describiste',
+    _ => '$pareja está adivinando tu frase secreta',
+  };
+
   static String idPaso(String cadena, int paso) => '${cadena}_$paso';
 
   static String claveCorazon(String uid, String cadena) => '${uid}_$cadena';

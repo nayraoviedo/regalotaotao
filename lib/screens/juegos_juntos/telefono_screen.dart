@@ -265,9 +265,18 @@ class _TelefonoScreenState extends State<TelefonoScreen> {
     final turno = t.hechos(_uid);
     if (!t.puedeJugar(_uid, _otro)) {
       _chatALaVista = true;
+      final v3 = t.version >= 3;
+      final suTurno = t.hechos(_otro);
       return _Esperando(
         partnerName: _partnerName,
         terminaste: turno >= Telefono.turnos,
+        camino: v3 ? CaminoTelefono(hechos: turno) : null,
+        haciendo: v3 && suTurno < Telefono.turnos
+            ? Telefono.queHaceEn(suTurno, _partnerName)
+            : null,
+        siguiente: v3 && turno < Telefono.turnos
+            ? Telefono.queHagoEn(turno, _partnerName)
+            : null,
         chat: PanelChat(
           lineas: lineasTelefono(t, _uid, _partnerName),
           uid: _uid,
@@ -294,6 +303,9 @@ class _TelefonoScreenState extends State<TelefonoScreen> {
     );
   }
 }
+
+String _minuscula(String s) =>
+    s.isEmpty ? s : s[0].toLowerCase() + s.substring(1);
 
 /// Los renglones del chat de una partida del teléfono.
 List<LineaChat> lineasTelefono(Telefono t, String uid, String partnerName) => [
@@ -340,13 +352,17 @@ class _Inicio extends StatelessWidget {
           fontWeight: FontWeight.w800,
         ),
       ),
+      const SizedBox(height: 6),
+      Text(
+        'Los dos juegan a la vez, cada uno con su propia frase secreta. '
+        'Son 4 turnos:',
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppTheme.gris, fontSize: 14),
+      ),
       const SizedBox(height: 10),
       for (final (n, texto) in [
-        (1, 'La app te da una frase secreta y tú la dibujas.'),
-        (2, 'Tu pareja ve el dibujo unos segundos y lo describe de memoria.'),
-        (3, 'Tú dibujas esa descripción, con un reto al azar.'),
-        (4, '$partnerName ve el dibujo y escribe de qué cree que se trata.'),
-        (5, 'Al final ven la frase original y toda la cadena. ¡A reírse!'),
+        for (var i = 0; i < Telefono.turnos; i++)
+          (i + 1, Telefono.queHagoEn(i, partnerName)),
       ])
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -375,6 +391,13 @@ class _Inicio extends StatelessWidget {
             ],
           ),
         ),
+      const SizedBox(height: 4),
+      Text(
+        'Cuando sea tu turno te avisamos. Al final ven en qué se convirtió '
+        'cada frase. ¡A reírse!',
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppTheme.gris, fontSize: 13.5),
+      ),
       const SizedBox(height: 14),
       FilledButton(
         onPressed: ocupado ? null : onEmpezar,
@@ -417,10 +440,18 @@ class _Esperando extends StatelessWidget {
   const _Esperando({
     required this.partnerName,
     required this.terminaste,
+    this.camino,
+    this.haciendo,
+    this.siguiente,
     this.chat,
   });
   final String partnerName;
   final bool terminaste;
+
+  /// Versión 3: tus 4 turnos, lo que hace tu pareja y lo que viene.
+  final Widget? camino;
+  final String? haciendo;
+  final String? siguiente;
 
   /// El chat, para hablar mientras esperan.
   final Widget? chat;
@@ -451,6 +482,7 @@ class _Esperando extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (camino != null) ...[camino!, const SizedBox(height: 12)],
         Image.asset(
           'assets/images/juego_esperando.png',
           height: chat == null ? 170 : 120,
@@ -466,10 +498,23 @@ class _Esperando extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
+        if (haciendo != null)
+          Text(
+            'Ahora: ${haciendo!}.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppTheme.azul,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         Text(
           terminaste
               ? 'Cuando $partnerName termine, aquí verán cómo cambiaron '
                     'sus frases.'
+              : siguiente != null
+              ? 'Después te toca a ti: ${_minuscula(siguiente!)} '
+                    'Te avisamos.'
               : 'Ahora le toca a $partnerName. Te avisamos cuando sea tu '
                     'turno.',
           textAlign: TextAlign.center,
@@ -521,6 +566,10 @@ class _TurnoState extends State<_Turno> {
 
   /// Turnos donde primero se mira el dibujo antes de escribir.
   bool _viendo = false;
+
+  /// El dibujo solo se destapa (y el reloj corre) cuando tocas "Ver el
+  /// dibujo", para que no se pase mientras lees.
+  bool _antesDeVer = false;
   String? _palabra;
 
   /// Versión 3: frase secreta, reto y si ya se destapó el dibujo.
@@ -549,6 +598,7 @@ class _TurnoState extends State<_Turno> {
       _viendo = true;
       _palabra = _palabraAlAzar();
     }
+    _antesDeVer = _viendo;
     if (_turno > 0) _cargarAnterior();
   }
 
@@ -598,10 +648,20 @@ class _TurnoState extends State<_Turno> {
   Future<void> _listo({bool auto = false}) async {
     if (_enviado) return;
     final uid = widget.uid;
+    final messenger = ScaffoldMessenger.of(context);
 
     Future<void> guardar(List<PasoTelefono> pasos) async {
       _enviado = true;
       final ok = await widget.onListo(pasos);
+      if (ok && auto) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('¡Se acabó el tiempo! Guardamos lo que hiciste.'),
+            ),
+          );
+      }
       if (!mounted) return;
       if (!ok) _enviado = false;
     }
@@ -773,27 +833,33 @@ class _TurnoState extends State<_Turno> {
   (String, String) _textos() {
     final otro = widget.partnerName;
     if (_v3) {
+      const s = Telefono.segundosParaVerDibujo;
       return switch (_turno) {
         0 => (
-          'Dibuja la frase secreta',
-          'La app te da la frase. $otro nunca la va a ver.',
+          'Dibuja tu frase secreta',
+          'Solo tú la ves. $otro tendrá que describir tu dibujo.',
         ),
-        1 when _viendo => (
-          'Mira el dibujo',
-          'Se tapa en ${Telefono.segundosParaVerDibujo} s. Después lo '
+        1 when _antesDeVer => (
+          'Describe el dibujo de $otro',
+          'Vas a ver su dibujo solo $s segundos. Fíjate bien: después lo '
               'describes de memoria.',
         ),
+        1 when _viendo => ('Mira bien el dibujo de $otro', 'Se tapa en $s s.'),
         1 => (
-          'Describe de memoria',
-          'Debe aparecer la palabra: ${_palabra ?? ''}',
+          '¿Qué viste en el dibujo?',
+          'Descríbelo como lo recuerdes. Usa la palabra: ${_palabra ?? ''}',
         ),
-        2 => ('Dibuja lo que escribió $otro', '"${_anterior?.texto ?? '…'}"'),
-        _ when _viendo => (
-          'Mira el dibujo',
-          'Se tapa en ${Telefono.segundosParaVerDibujo} s. Después escribes '
-              'de qué crees que se trata.',
+        2 => ('Dibuja lo que describió $otro', '"${_anterior?.texto ?? '…'}"'),
+        _ when _antesDeVer => (
+          'Adivina la frase secreta de $otro',
+          'Vas a ver su último dibujo solo $s segundos. Después escribes qué '
+              'frase crees que era.',
         ),
-        _ => ('¿De qué se trata?', 'Escribe lo que crees que es.'),
+        _ when _viendo => ('Mira bien el dibujo de $otro', 'Se tapa en $s s.'),
+        _ => (
+          '¿Qué frase era?',
+          'Escribe la frase secreta que crees que tenía $otro.',
+        ),
       };
     }
     if (_v2) {
@@ -803,6 +869,11 @@ class _TurnoState extends State<_Turno> {
           'Algo divertido para dibujar. $otro la verá en el siguiente turno.',
         ),
         1 => ('Dibuja la frase de $otro', '"${_anterior?.texto ?? '…'}"'),
+        2 when _antesDeVer => (
+          'Mira el dibujo',
+          'Vas a verlo solo ${Telefono.segundosParaVerDibujo} segundos. '
+              'Después lo describes de memoria.',
+        ),
         2 when _viendo => (
           'Mira el dibujo',
           'Se tapa en ${Telefono.segundosParaVerDibujo} s. Después escribes '
@@ -848,9 +919,11 @@ class _TurnoState extends State<_Turno> {
           }
         : _turno + 1;
     final total = _v1 ? Telefono.pasosViejos : Telefono.pasosNuevos;
+    final antesDeVer = _antesDeVer && !dibuja;
     final viendo =
-        (_v3 && (_turno == 1 || _turno == 3) && _viendo) ||
-        (_v2 && _turno == 2 && _viendo);
+        !antesDeVer &&
+        ((_v3 && (_turno == 1 || _turno == 3) && _viendo) ||
+            (_v2 && _turno == 2 && _viendo));
     final describirConReloj =
         (_v3 && (_turno == 1 || _turno == 3)) || (_v2 && _turno == 2);
     final segundosDibujo = _v3 && _reto == RetoDibujo.rapido
@@ -880,10 +953,21 @@ class _TurnoState extends State<_Turno> {
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
               physics: dibuja ? const NeverScrollableScrollPhysics() : null,
               children: [
-                Text(
-                  'Paso $paso de $total',
-                  style: const TextStyle(color: AppTheme.gris, fontSize: 12.5),
-                ),
+                if (_v3) ...[
+                  CaminoTelefono(
+                    hechos: _turno,
+                    actual: _turno,
+                    compacto: true,
+                  ),
+                  const SizedBox(height: 8),
+                ] else
+                  Text(
+                    'Paso $paso de $total',
+                    style: const TextStyle(
+                      color: AppTheme.gris,
+                      fontSize: 12.5,
+                    ),
+                  ),
                 const SizedBox(height: 2),
                 Text(
                   titulo,
@@ -902,8 +986,52 @@ class _TurnoState extends State<_Turno> {
                     fontWeight: dibuja ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
+                if (_v3 && _turno == 2) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Es lo que ${widget.partnerName} vio en tu dibujo. Dibuja '
+                    'solo eso, aunque no se parezca a tu frase.',
+                    style: const TextStyle(color: AppTheme.gris, fontSize: 13),
+                  ),
+                ],
                 const SizedBox(height: 12),
-                if (_retoPendiente) ...[
+                if (antesDeVer) ...[
+                  Card(
+                    margin: EdgeInsets.zero,
+                    color: AppTheme.amarillo.withValues(alpha: 0.28),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Doodle(
+                            Icons.visibility_outlined,
+                            color: AppTheme.azul,
+                            size: 28,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Cuando estés listo, toca el botón. El reloj '
+                              'empieza al destapar el dibujo.',
+                              style: TextStyle(
+                                color: AppTheme.azul,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    key: const ValueKey('ver-dibujo-boton'),
+                    onPressed: _cargando
+                        ? null
+                        : () => setState(() => _antesDeVer = false),
+                    child: const Text('Ver el dibujo'),
+                  ),
+                ] else if (_retoPendiente) ...[
                   _RetoAviso(reto: _reto),
                   if (_turno == 0 && _frase != null) ...[
                     const SizedBox(height: 10),
@@ -1004,7 +1132,7 @@ class _TurnoState extends State<_Turno> {
                       ),
                     ),
                 ],
-                if (!viendo && !_retoPendiente) ...[
+                if (!viendo && !antesDeVer && !_retoPendiente) ...[
                   const SizedBox(height: 12),
                   FilledButton(
                     onPressed: widget.ocupado ? null : _listo,
@@ -1020,6 +1148,103 @@ class _TurnoState extends State<_Turno> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Tus 4 turnos de la versión 3: cuáles ya hiciste, cuál juegas ahora y
+/// cuáles faltan.
+class CaminoTelefono extends StatelessWidget {
+  const CaminoTelefono({
+    super.key,
+    required this.hechos,
+    this.actual,
+    this.compacto = false,
+  });
+
+  /// Turnos que ya terminaste (0 a 4).
+  final int hechos;
+
+  /// El turno que estás jugando ahora (se resalta).
+  final int? actual;
+  final bool compacto;
+
+  static const _iconos = [
+    Icons.edit,
+    Icons.notes,
+    Icons.edit,
+    Icons.lightbulb_outline,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final lado = compacto ? 26.0 : 32.0;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < Telefono.turnos; i++) ...[
+          if (i > 0)
+            Expanded(
+              flex: 1,
+              child: Padding(
+                padding: EdgeInsets.only(top: lado / 2 - 1),
+                child: Container(
+                  height: 2,
+                  color: i <= hechos
+                      ? AppTheme.amarillo
+                      : AppTheme.gris.withValues(alpha: 0.3),
+                ),
+              ),
+            ),
+          _paso(i, lado),
+        ],
+      ],
+    );
+  }
+
+  Widget _paso(int i, double lado) {
+    final hecho = i < hechos && i != actual;
+    final ahora = i == actual;
+    final fondo = ahora
+        ? AppTheme.azul
+        : hecho
+        ? AppTheme.amarillo
+        : AppTheme.crema;
+    return SizedBox(
+      width: compacto ? 62 : 70,
+      child: Column(
+        children: [
+          Container(
+            width: lado,
+            height: lado,
+            decoration: BoxDecoration(
+              color: fondo,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: ahora || hecho
+                    ? Colors.transparent
+                    : AppTheme.gris.withValues(alpha: 0.4),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Doodle(
+              hecho ? Icons.check_rounded : _iconos[i],
+              color: ahora ? AppTheme.crema : AppTheme.azul,
+              size: lado * 0.6,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            Telefono.nombresTurno[i],
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: ahora ? AppTheme.azul : AppTheme.gris,
+              fontSize: compacto ? 11 : 12,
+              fontWeight: ahora ? FontWeight.w800 : FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
