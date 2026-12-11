@@ -275,6 +275,40 @@ service cloud.firestore {
         }
       }
 
+      // Planes del calendario: los dos los ven, crean, editan y borran.
+      // `creadoPor` y `createdAt` no cambian; `pushSentFor` solo lo pone el
+      // Worker. `avisarEn` lo borra el Worker cuando ya avisó.
+      match /planes/{planId} {
+        function planValido(d) {
+          return d.keys().hasOnly(['titulo', 'tipo', 'en', 'todoElDia', 'especial',
+                                   'nota', 'avisarEn', 'creadoPor', 'createdAt',
+                                   'pushSentFor'])
+            && d.titulo is string
+            && d.titulo.size() > 0
+            && d.titulo.size() <= 60
+            && d.tipo in ['vernos', 'cita', 'llamada', 'viaje', 'peli', 'otro']
+            && d.en is timestamp
+            && d.todoElDia is bool
+            && d.especial is bool
+            && (d.get('nota', null) == null
+                || (d.nota is string && d.nota.size() <= 200))
+            && (d.get('avisarEn', null) == null || d.avisarEn is timestamp);
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && planValido(request.resource.data)
+          && request.resource.data.creadoPor == me()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.get('pushSentFor', null) == null;
+        allow update: if isMember(coupleId)
+          && planValido(request.resource.data)
+          && request.resource.data.creadoPor == resource.data.creadoPor
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.get('pushSentFor', null)
+               == resource.data.get('pushSentFor', null);
+        allow delete: if isMember(coupleId);
+      }
+
       // Buenos días y buenas noches: un saludito para la pareja.
       match /saludos/{id} {
         allow read: if isMember(coupleId);

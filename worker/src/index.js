@@ -508,6 +508,16 @@ const KINDS = {
             body: `${name} ya contestó la pregunta de hoy. ¿Y tú? 💌`,
           },
   },
+  // Un plan nuevo en el calendario de los dos.
+  plan: {
+    collection: "planes",
+    check: (d, uid) => d.creadoPor === uid,
+    dedupeKey: () => "enviado",
+    message: (name, d) => ({
+      title: d.tipo === "vernos" ? "💞 ¡Un plan para verse!" : "📅 Un plan nuevo",
+      body: `${name} agregó al calendario: ${String(d.titulo || "un plan").slice(0, 60)}`,
+    }),
+  },
   missYou: {
     collection: "missYou",
     check: (d, uid, partner) => d.from === uid && d.to === partner,

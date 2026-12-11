@@ -92,6 +92,7 @@ beforeEach(() => {
     "couples/c1/telefonos/v3b": { por: "ana", estado: "jugando", version: 3, progreso: { ana: 2, beto: 1 } },
     "couples/c1/telefonos/v3c": { por: "ana", estado: "jugando", version: 3, progreso: { ana: 3, beto: 3 } },
     "couples/c1/juegos/j2": { juego: "adivina", por: "beto", terminada: true, preguntas: [1, 2, 3, 4, 5], respuestas: { beto: [0, 1, 2, 3, 0], ana: [0, 1, 3, 3, 1] } },
+    "couples/c1/planes/pl1": { titulo: "Nos vemos en el aeropuerto", tipo: "vernos", creadoPor: "ana" },
     "couples/c1/dailyAnswers/d1": { answers: { ana: "Hoy me gustó verte" } },
     "couples/c1/dailyAnswers/d2": { answers: { ana: "Hoy me gustó verte", beto: "Yo también" } },
     "couples/c1/dailyAnswers/d3": { answers: { beto: "Yo también" } },
@@ -352,6 +353,16 @@ test("teléfono versión 3: el aviso dice qué te toca hacer", async () => {
     "Ana ya dibujó su frase. Entra a ver su dibujo y descríbelo",
     "Ana ya hizo su último dibujo. Entra a adivinar su frase secreta",
   ]);
+});
+
+test("plan nuevo del calendario: avisa a la pareja, solo si lo creó quien llama", async () => {
+  const ana = await idToken("ana");
+  assert.equal((await call({ kind: "plan", coupleId: "c1", docId: "pl1" }, ana)).status, 200);
+  assert.deepEqual([sent[0].notification.title, sent[0].notification.body], [
+    "💞 ¡Un plan para verse!",
+    "Ana agregó al calendario: Nos vemos en el aeropuerto",
+  ]);
+  assert.equal((await call({ kind: "plan", coupleId: "c1", docId: "pl1" }, await idToken("beto"))).status, 403);
 });
 
 test("no se envía dos veces el mismo aviso", async () => {

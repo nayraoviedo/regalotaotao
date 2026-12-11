@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../calendario/calendario_screen.dart';
 import '../../models/app_user.dart';
 import '../../models/couple.dart';
 import '../../models/mood.dart';
@@ -564,6 +565,13 @@ class _HomeBodyState extends State<_HomeBody> {
                   partnerName: partnerName,
                   miGatito: miGatito,
                   suGatito: suGatito,
+                ),
+                // Cuenta regresiva del próximo plan del calendario.
+                PlanCercanoInicio(
+                  coupleId: couple.id,
+                  onTap: () => _open(
+                    CalendarioScreen(me: me, couple: couple, partner: partner),
+                  ),
                 ),
                 // Una cápsula del tiempo que ya se puede abrir.
                 CapsulaListaInicio(

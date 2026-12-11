@@ -81,6 +81,27 @@ await no('A no saluda en nombre de B', addDoc(collection(db('A'),'couples/c1/sal
 await no('saludo de otro tipo no', addDoc(collection(db('A'),'couples/c1/saludos'),{from:'A',to:'B',tipo:'tardes',createdAt:serverTimestamp()}));
 await no('mensajito de más de 140 letras no', addDoc(collection(db('A'),'couples/c1/saludos'),{from:'A',to:'B',tipo:'dias',texto:'x'.repeat(141),createdAt:serverTimestamp()}));
 await no('C no saluda a B', addDoc(collection(db('C'),'couples/c1/saludos'),{from:'C',to:'B',tipo:'dias',createdAt:serverTimestamp()}));
+// Planes del calendario.
+{
+  const { Timestamp } = await import('firebase/firestore');
+  const pronto = Timestamp.fromMillis(Date.now() + 3 * 864e5);
+  const plan = (u, id = 'pl1') => doc(db(u), `couples/c1/planes/${id}`);
+  const nuevo = { titulo: 'Nos vemos en el aeropuerto', tipo: 'vernos', en: pronto, todoElDia: true, especial: true, nota: null, avisarEn: pronto, creadoPor: 'A', createdAt: serverTimestamp() };
+  await ok('A agrega un plan', setDoc(plan('A'), nuevo));
+  await ok('B ve el plan', getDoc(plan('B')));
+  await no('C no ve el plan', getDoc(plan('C')));
+  await no('C no agrega planes', setDoc(doc(db('C'), 'couples/c1/planes/pl2'), { ...nuevo, creadoPor: 'C' }));
+  await no('A no agrega un plan a nombre de B', setDoc(plan('A', 'pl3'), { ...nuevo, creadoPor: 'B' }));
+  await no('plan sin título no', setDoc(plan('A', 'pl4'), { ...nuevo, titulo: '' }));
+  await no('plan de un tipo raro no', setDoc(plan('A', 'pl5'), { ...nuevo, tipo: 'fiesta' }));
+  await no('plan con campos de más no', setDoc(plan('A', 'pl6'), { ...nuevo, foto: 'x' }));
+  await no('no se pone pushSentFor desde la app', setDoc(plan('A', 'pl7'), { ...nuevo, pushSentFor: 'enviado' }));
+  await ok('B cambia la hora del plan', updateDoc(plan('B'), { todoElDia: false, en: pronto, avisarEn: null }));
+  await no('B no se lo adueña', updateDoc(plan('B'), { creadoPor: 'B' }));
+  await no('nota de más de 200 letras no', updateDoc(plan('B'), { nota: 'x'.repeat(201) }));
+  await no('C no borra el plan', deleteDoc(plan('C')));
+  await ok('B borra el plan', deleteDoc(plan('B')));
+}
 // Cápsula del tiempo.
 {
   const { Timestamp, increment } = await import('firebase/firestore');

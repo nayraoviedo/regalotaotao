@@ -17,6 +17,9 @@
 // Y las cápsulas del tiempo (couples/{c}/capsulas, `avisarEn` = el día que
 // se abren): a los dos, que ya pueden abrirla juntos.
 //
+// Y los planes del calendario (couples/{c}/planes, `avisarEn` = una hora
+// antes, o las 9 del día si es de todo el día): a los dos.
+//
 // También el huerto de la casita (couples/{c}/casita/estado, con
 // `avisarCosecha`): cuando una semilla cumple sus dos días, avisa a los dos
 // y reprograma el campo para la siguiente cosecha futura (o lo borra).
@@ -41,12 +44,13 @@ const POR_VUELTA = 40;
  */
 export async function revisarRecordatorios(deps, ahora = Date.now()) {
   const hasta = new Date(ahora).toISOString();
-  const [compartidas, privadas, cartas, capsulas, casitas] = await Promise.all([
+  const [compartidas, privadas, cartas, capsulas, casitas, planes] = await Promise.all([
     deps.buscar("notes", hasta, POR_VUELTA),
     deps.buscar("privateNotes", hasta, POR_VUELTA),
     deps.buscar("letters", hasta, POR_VUELTA),
     deps.buscar("capsulas", hasta, POR_VUELTA),
     deps.buscar("casita", hasta, POR_VUELTA),
+    deps.buscar("planes", hasta, POR_VUELTA),
   ]);
   const resumen = { enviados: 0, revisados: 0 };
   const todas = [
@@ -55,17 +59,23 @@ export async function revisarRecordatorios(deps, ahora = Date.now()) {
     ...cartas.map((n) => ({ ...n, carta: true })),
     ...capsulas.map((n) => ({ ...n, capsula: true })),
     ...casitas.map((n) => ({ ...n, casita: true })),
+    ...planes.map((n) => ({ ...n, plan: true })),
   ];
   await Promise.all(
     todas.map(async (nota) => {
       try {
-        resumen.enviados += await (nota.casita
+        // Primero se espera y después se suma: con `+= await` las vueltas en
+        // paralelo leían el total viejo y se pisaban.
+        const n = await (nota.plan
+          ? avisarPlan(deps, nota, ahora)
+          : nota.casita
           ? avisarCosecha(deps, nota, ahora)
           : nota.capsula
           ? avisarCapsula(deps, nota, ahora)
           : nota.carta
           ? avisarCarta(deps, nota, ahora)
           : avisar(deps, nota, ahora));
+        resumen.enviados += n;
         resumen.revisados++;
       } catch (e) {
         console.error("Recordatorio", nota.path, e.stack || e.message);
@@ -258,5 +268,40 @@ async function avisarCapsula(deps, capsula, ahora) {
       canal: "notas",
     });
   }
+  return enviados;
+}
+
+// Un plan del calendario: a los dos, una hora antes (o ese día si es de
+// todo el día).
+export function mensajePlan(d, avisarMs) {
+  const titulo = String(d.titulo || "su plan").slice(0, 60);
+  const vernos = d.tipo === "vernos";
+  if (d.todoElDia) {
+    return vernos
+      ? { title: "💞 ¡Hoy se ven!", body: titulo }
+      : { title: "📅 Hoy en su calendario", body: titulo };
+  }
+  const falta = Date.parse(d.en) - avisarMs;
+  const pronto = falta >= 30 * 60 * 1000 ? "En una hora" : "Ya casi es la hora";
+  return {
+    title: vernos ? "💞 ¡Ya casi se ven!" : "📅 Su plan de hoy",
+    body: `${pronto}: ${titulo}`,
+  };
+}
+
+async function avisarPlan(deps, plan, ahora) {
+  const partes = plan.path.split("/");
+  if (partes.length !== 4 || partes[0] !== "couples" || partes[2] !== "planes") return 0;
+  const d = plan.data;
+  const cuando = Date.parse(d.avisarEn);
+  if (!(await deps.limpiar(plan.path, plan.updateTime))) return 0;
+  if (!(ahora - cuando <= MUY_VIEJO_MS)) return 0;
+  const couple = (await deps.leer(`couples/${partes[1]}`))?.data;
+  if (!couple || couple.endedAt != null) return 0;
+  const members = couple.members || [];
+  if (!members.includes(d.creadoPor)) return 0;
+  const msg = { ...mensajePlan(d, cuando), canal: "notas" };
+  let enviados = 0;
+  for (const uid of members) enviados += await deps.enviar(uid, msg);
   return enviados;
 }
