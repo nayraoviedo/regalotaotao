@@ -278,6 +278,27 @@ service cloud.firestore {
       // Planes del calendario: los dos los ven, crean, editan y borran.
       // `creadoPor` y `createdAt` no cambian; `pushSentFor` solo lo pone el
       // Worker. `avisarEn` lo borra el Worker cuando ya avisó.
+      // El álbum de fotos de la pared de la casita: JPG chiquitos en base64.
+      match /album/{fotoId} {
+        function pieValido(d) {
+          return d.pie is string && d.pie.size() <= 80;
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.keys().hasOnly(['jpg', 'de', 'pie', 'en'])
+          && request.resource.data.jpg is string
+          && request.resource.data.jpg.size() > 0
+          && request.resource.data.jpg.size() <= 60000
+          && request.resource.data.de == me()
+          && request.resource.data.en == request.time
+          && pieValido(request.resource.data);
+        // Solo se cambia lo que dice debajo.
+        allow update: if isMember(coupleId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pie'])
+          && pieValido(request.resource.data);
+        allow delete: if isMember(coupleId);
+      }
+
       match /planes/{planId} {
         function planValido(d) {
           return d.keys().hasOnly(['titulo', 'tipo', 'en', 'todoElDia', 'especial',
@@ -1379,15 +1400,18 @@ service cloud.firestore {
                .hasOnly(['pescaditos', 'ultimoMov', 'tenemos', 'comidas', 'semillas', 'puestos',
                          'ropa', 'ropaDueno', 'topes', 'foto', 'fotoJpg', 'regalos', 'meta', 'ahorrado',
                          'aportes', 'propuesta', 'pushSentFor', 'bebes', 'sembrado',
-                         'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro'])
+                         'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro',
+                         'pan', 'avisarPan', 'maceta'])
           // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
           // qué gatito pertenece cada prenda nueva ({gorrito: naranja}).
           && request.resource.data.get('comidas', {}) is map
           // Cuántas semillas quedan sin sembrar ({tomatera: 3}).
           && request.resource.data.get('semillas', {}) is map
           && request.resource.data.get('ropaDueno', {}) is map
-          // El Worker pone el aviso de cosecha como timestamp.
+          // El Worker pone el aviso de cosecha como timestamp (y lo deja en
+          // null cuando ya no hay nada creciendo).
           && (!('avisarCosecha' in request.resource.data)
+              || request.resource.data.avisarCosecha == null
               || request.resource.data.avisarCosecha is timestamp)
           // Cuándo se sembró cada semilla: {cosa: milisegundos}.
           && request.resource.data.get('sembrado', {}) is map
@@ -1399,6 +1423,14 @@ service cloud.firestore {
           // pique, y el libro de recetas ({receta: {veces, primera, ultima}}).
           && request.resource.data.get('cocinando', {}) is map
           && request.resource.data.get('libro', {}) is map
+          // El pan desde cero: la masa que crece ({de, en}) y cuándo avisar
+          // que ya creció (lo limpia el Worker).
+          && request.resource.data.get('pan', {}) is map
+          && (!('avisarPan' in request.resource.data)
+              || request.resource.data.avisarPan == null
+              || request.resource.data.avisarPan is timestamp)
+          // La maceta que crece si la riegan los dos: {etapa, semana, regaron}.
+          && request.resource.data.get('maceta', {}) is map
           // La semana (su lunes, yyyy-MM-dd) en que recibieron la caja del
           // repartidor con lo básico.
           && request.resource.data.get('reparto', '') is string

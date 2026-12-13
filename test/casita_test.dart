@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -1929,7 +1930,22 @@ void main() {
       await t.pumpWidget(vista(partner, me, conOlla));
       await t.pumpAndSettle();
       expect(find.textContaining('puso sopa de tomate en la olla'), findsOne);
-      await t.tap(find.text('Picar'));
+      // La sopa se revuelve: tres vueltas con el dedo dentro de la olla.
+      await t.tap(find.text('Revolver'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Gira el dedo dentro de la olla para revolver'),
+        findsOne,
+      );
+      final centro = t.getCenter(find.byKey(const Key('paso-olla')));
+      final g = await t.startGesture(centro + const Offset(80, 0));
+      for (var i = 1; i <= 4 * 16; i++) {
+        final a = i * 2 * math.pi / 16;
+        await g.moveTo(centro + Offset(math.cos(a), math.sin(a)) * 80);
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await t.pump(const Duration(seconds: 1));
       await t.pumpAndSettle();
       expect(find.textContaining('Cocinaron juntos'), findsOneWidget);
     });

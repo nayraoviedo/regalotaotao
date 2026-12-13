@@ -13,6 +13,9 @@ import '../notes/tablero/formas.dart';
 import '../../theme.dart';
 import '../together/gatitos.dart';
 import 'cocina_screen.dart';
+import 'paso_cocina.dart';
+import 'album_screen.dart';
+import 'carino.dart';
 import 'cuarto.dart';
 import '../../widgets/doodle.dart';
 import '../notes/cartas/carta_screen.dart';
@@ -94,6 +97,20 @@ class CasitaScreen extends StatelessWidget {
           onPicar: () => servicio.picar(coupleId, me.uid),
           onApagarOlla: () => servicio.apagarOlla(coupleId),
           onRecibirReparto: () => servicio.recibirReparto(coupleId, me.uid),
+          onAmasarPan: () => servicio.amasarPan(coupleId, me.uid),
+          onHornearPan: () => servicio.hornearPan(coupleId, me.uid),
+          onRegar: () =>
+              servicio.regarMaceta(coupleId, me.uid, [me.uid, ?partner?.uid]),
+          onAlbum: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => AlbumScreen(
+                coupleId: coupleId,
+                me: me,
+                partner: partner,
+                onPortada: (jpg) => servicio.ponerFoto(coupleId, jpg),
+              ),
+            ),
+          ),
           onCartaSorpresa: partner == null
               ? null
               : () => Navigator.of(context).push(
@@ -137,6 +154,10 @@ class CasitaView extends StatefulWidget {
     this.onNombrar,
     this.onRecoger,
     this.onPlantar,
+    this.onAmasarPan,
+    this.onHornearPan,
+    this.onRegar,
+    this.onAlbum,
     this.onCocinar,
     this.onPonerEnOlla,
     this.onPicar,
@@ -210,6 +231,16 @@ class CasitaView extends StatefulWidget {
 
   /// Recibir la caja de la semana del repartidor (va a la despensa).
   final Future<bool> Function()? onRecibirReparto;
+
+  /// El pan desde cero: amasar (la masa crece unas horas) y hornear.
+  final Future<bool> Function()? onAmasarPan;
+  final Future<bool> Function()? onHornearPan;
+
+  /// Regar la maceta (una vez por semana cada uno).
+  final Future<Maceta?> Function()? onRegar;
+
+  /// Abrir el álbum de fotos de la pared.
+  final VoidCallback? onAlbum;
 
   /// Categoría elegida al abrir (ver [_CasitaViewState._categoriasDe]).
   final String? categoriaInicial;
@@ -498,6 +529,43 @@ class _CasitaViewState extends State<CasitaView> {
     }
   }
 
+  /// Les están haciendo cariño (corazoncitos encima del cuarto).
+  bool _carino = false;
+  int _vecesCarino = 0;
+  Timer? _finDelCarino;
+
+  void _hacerCarino() {
+    setState(() {
+      _carino = true;
+      _vecesCarino++;
+    });
+    _aviso(frasesCarino[(_vecesCarino - 1) % frasesCarino.length]);
+    _finDelCarino?.cancel();
+    _finDelCarino = Timer(Corazoncitos.dura, () {
+      if (mounted) setState(() => _carino = false);
+    });
+  }
+
+  Future<void> _regar() async {
+    setState(() => _ocupado = true);
+    try {
+      final antes = _estado.maceta.etapa;
+      final nueva = await widget.onRegar!();
+      if (nueva == null) {
+        _aviso('Ya la regaste esta semana. ¡La próxima semana otra vez!');
+      } else if (nueva.etapa > antes) {
+        _aviso('¡Creció! Ahora tienen ${nueva.nombre.toLowerCase()}.');
+      } else {
+        final pareja = widget.partner?.name ?? 'tu pareja';
+        _aviso('La regaste. Cuando $pareja también la riegue, crece.');
+      }
+    } catch (_) {
+      _aviso('No se pudo regar. Prueba otra vez.');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
   void _banar() {
     setState(() => _banando = true);
     _finDelBano?.cancel();
@@ -510,6 +578,7 @@ class _CasitaViewState extends State<CasitaView> {
   void dispose() {
     _finDelBano?.cancel();
     _finDeComer?.cancel();
+    _finDelCarino?.cancel();
     super.dispose();
   }
 
@@ -595,7 +664,7 @@ class _CasitaViewState extends State<CasitaView> {
       _aviso(
         listo
             ? '🍳 Pusiste ${r.nombre} en la olla. Le avisamos a $pareja: '
-                  'cuando te ayude a picar, ¡sale!'
+                  'cuando te ayude a ${r.paso.verbo}, ¡sale!'
             : 'Ya hay algo en la olla o no alcanza lo de la despensa.',
       );
     } catch (_) {
@@ -606,17 +675,70 @@ class _CasitaViewState extends State<CasitaView> {
   }
 
   Future<void> _picar() async {
+    final olla = _estado.ollaEn(_hoy);
+    if (olla == null) return;
+    final paso = olla.receta.paso;
+    final hecho = await abrirPasoCocina(
+      context,
+      olla.receta,
+      widget.partner?.name ?? 'Tu pareja',
+    );
+    if (!hecho || !mounted) return;
     setState(() => _ocupado = true);
     try {
       final r = await widget.onPicar!();
       _aviso(
         r != null
-            ? '🔪 ¡Picaste todo! Cocinaron juntos ${r.nombre} y quedó '
+            ? '¡Listo! Cocinaron juntos ${r.nombre} y quedó '
                   'anotado en su libro de recetas.'
             : 'La olla ya no estaba esperando o no alcanzó la despensa.',
       );
     } catch (_) {
-      _aviso('No se pudo picar. Prueba otra vez.');
+      _aviso('No se pudo ${paso.verbo}. Prueba otra vez.');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _amasarPan() async {
+    final hecho = await abrirPasoCocina(
+      context,
+      Receta.panCasero,
+      widget.partner?.name ?? 'Tu pareja',
+      intro:
+          'Pan desde cero: amasa la masa. Después crece '
+          '${PanCasero.texto(PanCasero.crece)} y la hornean.',
+    );
+    if (!hecho || !mounted) return;
+    setState(() => _ocupado = true);
+    try {
+      final listo = await widget.onAmasarPan!();
+      _aviso(
+        listo
+            ? 'La masa quedó creciendo. En '
+                  '${PanCasero.texto(PanCasero.crece)} les avisamos a los dos '
+                  'para hornearla.'
+            : 'Ya hay una masa creciendo o no alcanza lo de la despensa.',
+      );
+    } catch (_) {
+      _aviso('No se pudo guardar la masa. Prueba otra vez.');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _hornearPan() async {
+    setState(() => _ocupado = true);
+    try {
+      final listo = await widget.onHornearPan!();
+      _aviso(
+        listo
+            ? '¡Salió el pan casero! Los gatitos ya lo pueden comer y quedó '
+                  'anotado en su libro de recetas.'
+            : 'La masa todavía no creció o ya la hornearon.',
+      );
+    } catch (_) {
+      _aviso('No se pudo hornear. Prueba otra vez.');
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }
@@ -1455,6 +1577,8 @@ class _CasitaViewState extends State<CasitaView> {
           pareja: widget.onPonerEnOlla == null ? null : widget.partner?.name,
           onPicar: widget.onPicar == null ? null : _picar,
           onApagar: widget.onApagarOlla == null ? null : _apagarOlla,
+          onAmasarPan: widget.onAmasarPan == null ? null : _amasarPan,
+          onHornearPan: widget.onHornearPan == null ? null : _hornearPan,
         ),
       );
     }
@@ -1525,16 +1649,24 @@ class _CasitaViewState extends State<CasitaView> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 300),
               child: _estado.abierto(_cuarto)
-                  ? CuartoVivo(
-                      key: ValueKey(_cuarto),
-                      estado: _estado,
-                      cuarto: _cuarto,
-                      onToque: _elegir,
-                      ahora: widget.hoy,
-                      banando: _banando,
-                      comiendo: _comiendo,
-                      platoComiendo: _platoComiendo,
-                      onBebe: _tocarBebe,
+                  ? Stack(
+                      children: [
+                        CuartoVivo(
+                          key: ValueKey(_cuarto),
+                          estado: _estado,
+                          cuarto: _cuarto,
+                          onToque: _elegir,
+                          ahora: widget.hoy,
+                          banando: _banando,
+                          comiendo: _comiendo,
+                          platoComiendo: _platoComiendo,
+                          onBebe: _tocarBebe,
+                        ),
+                        if (_carino)
+                          Positioned.fill(
+                            child: Corazoncitos(key: ValueKey(_vecesCarino)),
+                          ),
+                      ],
                     )
                   : _CuartoCerrado(
                       key: ValueKey(_cuarto),
@@ -1632,6 +1764,41 @@ class _CasitaViewState extends State<CasitaView> {
                   _banando ? '¡Qué rico bañito!' : 'Bañar a los gatitos',
                 ),
               ),
+            ),
+          ],
+          if (_estado.abierto(_cuarto) &&
+              _estado.hayGatitos(_cuarto, _hoy)) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: FilledButton.tonalIcon(
+                key: const Key('hacer-carino'),
+                onPressed: _carino ? null : _hacerCarino,
+                icon: const TextoDoodle('♡'),
+                label: Text(_carino ? 'prrr… prrr…' : 'Hacerles cariño'),
+              ),
+            ),
+          ],
+          if (_cuarto == Cuarto.sala && widget.onAlbum != null) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: FilledButton.tonalIcon(
+                key: const Key('abrir-album'),
+                onPressed: widget.onAlbum,
+                icon: const Doodle(Icons.photo_library_outlined),
+                label: const Text('Nuestro álbum de fotos'),
+              ),
+            ),
+          ],
+          if (_cuarto == Cuarto.sala && widget.onRegar != null) ...[
+            const SizedBox(height: 16),
+            MacetaCard(
+              maceta: _estado.maceta,
+              hoy: _hoy,
+              yo: widget.me.uid,
+              pareja: widget.partner?.name,
+              parejaUid: widget.partner?.uid,
+              ocupado: _ocupado,
+              onRegar: _regar,
             ),
           ],
           if (_estado.metaCosa case final meta? when widget.onMeta != null) ...[
@@ -3001,7 +3168,8 @@ class _CartaSorpresaEnTienda extends StatelessWidget {
   }
 }
 
-/// La pareja puso algo en la olla: hay que ayudar picando para que salga.
+/// La pareja puso algo en la olla: hay que ayudar (picar, amasar…) para que
+/// salga.
 class _AvisoOllaPareja extends StatelessWidget {
   const _AvisoOllaPareja({
     required this.receta,
@@ -3034,7 +3202,7 @@ class _AvisoOllaPareja extends StatelessWidget {
             Expanded(
               child: Text(
                 '$pareja puso ${receta.nombre} en la olla. '
-                '¡Ayúdale a picar para que salga!',
+                '¡Ayúdale a ${receta.paso.verbo} para que salga!',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
@@ -3042,7 +3210,7 @@ class _AvisoOllaPareja extends StatelessWidget {
             FilledButton(
               onPressed: ocupado ? null : onPicar,
               style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-              child: const Text('Picar'),
+              child: Text(receta.paso.boton),
             ),
           ],
         ),

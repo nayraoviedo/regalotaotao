@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, getDocs, updateDoc, writeBatch, collection, addDoc, serverTimestamp, deleteDoc, deleteField, query, where } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, updateDoc, writeBatch, collection, addDoc, serverTimestamp, deleteDoc, deleteField, query, where, Timestamp } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-taotao', firestore: { rules: fs.readFileSync("../firestore.rules",'utf8'), host:'127.0.0.1', port:8080 } });
 const db = (u) => env.authenticatedContext(u).firestore();
@@ -386,6 +386,26 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
   await ok('B pica y sale: se anota en el libro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{cocinando:deleteField(),libro:{pizzaAjo:{veces:1,primera:1,ultima:1}}},{merge:true}));
   await no('la olla tiene que ser un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{cocinando:'x'},{merge:true}));
   await no('el libro tiene que ser un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{libro:[1]},{merge:true}));
+  await ok('A amasa pan y la masa crece', setDoc(doc(db('A'),'couples/c1/casita/estado'),{pan:{de:'A',en:1},avisarPan:Timestamp.fromMillis(10800001)},{merge:true}));
+  await no('el pan tiene que ser un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{pan:'masa'},{merge:true}));
+  await no('el aviso del pan es una fecha', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarPan:'pronto'},{merge:true}));
+  await ok('B hornea el pan', setDoc(doc(db('B'),'couples/c1/casita/estado'),{pan:deleteField(),avisarPan:deleteField(),libro:{panCasero:{veces:1,primera:1,ultima:1}}},{merge:true}));
+  await ok('A riega la maceta', setDoc(doc(db('A'),'couples/c1/casita/estado'),{maceta:{etapa:0,semana:'2026-12-07',regaron:['A']}},{merge:true}));
+  await no('la maceta tiene que ser un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{maceta:3},{merge:true}));
+  // El Worker deja los avisos en null cuando ya avisó: la casita se
+  // sigue pudiendo usar.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(),'couples/c1/casita/estado'),{avisarCosecha:null,avisarPan:null},{merge:true});
+  });
+  await ok('con los avisos ya dados, B sigue regando', setDoc(doc(db('B'),'couples/c1/casita/estado'),{maceta:{etapa:1,semana:'2026-12-07',regaron:['A','B']}},{merge:true}));
+  await ok('A pone una foto en el álbum', setDoc(doc(db('A'),'couples/c1/album/f1'),{jpg:'abc',de:'A',pie:'Nuestro viaje',en:serverTimestamp()}));
+  await no('no se pone una foto a nombre de otro', setDoc(doc(db('A'),'couples/c1/album/f2'),{jpg:'abc',de:'B',pie:'',en:serverTimestamp()}));
+  await no('la foto del álbum no puede ser enorme', setDoc(doc(db('A'),'couples/c1/album/f3'),{jpg:'x'.repeat(60001),de:'A',pie:'',en:serverTimestamp()}));
+  await no('el pie de foto es corto', setDoc(doc(db('A'),'couples/c1/album/f4'),{jpg:'abc',de:'A',pie:'x'.repeat(81),en:serverTimestamp()}));
+  await no('C no ve el álbum', getDoc(doc(db('C'),'couples/c1/album/f1')));
+  await ok('B cambia lo que dice', updateDoc(doc(db('B'),'couples/c1/album/f1'),{pie:'Cusco'}));
+  await no('B no cambia la foto', updateDoc(doc(db('B'),'couples/c1/album/f1'),{jpg:'otra'}));
+  await ok('B la quita del álbum', deleteDoc(doc(db('B'),'couples/c1/album/f1')));
   await ok('B quita el cuadro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{puestos:{cuadro:''}},{merge:true}));
   await no('B no se regala pescaditos', updateDoc(doc(db('B'),'couples/c1/casita/estado'),{pescaditos:999}));
   await no('B no borra lo que compraron', updateDoc(doc(db('B'),'couples/c1/casita/estado'),{tenemos:[]}));

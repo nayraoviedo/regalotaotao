@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/casita.dart';
@@ -19,7 +21,14 @@ class CocinaView extends StatelessWidget {
     this.pareja,
     this.onPicar,
     this.onApagar,
+    this.onAmasarPan,
+    this.onHornearPan,
   });
+
+  /// El pan desde cero: amasar la masa (con su minijuego) y, cuando crece,
+  /// hornearla. Null si no se puede (por ejemplo, en las pruebas).
+  final VoidCallback? onAmasarPan;
+  final VoidCallback? onHornearPan;
 
   final EstadoCasita estado;
   final DateTime ahora;
@@ -114,8 +123,21 @@ class CocinaView extends StatelessWidget {
           ] else if (pareja != null) ...[
             TextoDoodle(
               '🍳 Cocinan juntos: tú pones la receta en la olla y $pareja '
-              'te ayuda picando para que salga.',
+              'te ayuda para que salga (amasa el pan, licúa el batido, '
+              'voltea los panqueques…).',
               style: const TextStyle(color: AppTheme.gris, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (onAmasarPan != null) ...[
+            PanCaseroCard(
+              estado: estado,
+              ahora: ahora,
+              yo: yo,
+              pareja: pareja,
+              ocupado: ocupado,
+              onAmasar: onAmasarPan,
+              onHornear: onHornearPan,
             ),
             const SizedBox(height: 12),
           ],
@@ -167,6 +189,186 @@ class CocinaView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// El pan desde cero: amasar, esperar que crezca la masa y hornear.
+class PanCaseroCard extends StatelessWidget {
+  const PanCaseroCard({
+    super.key,
+    required this.estado,
+    required this.ahora,
+    required this.ocupado,
+    this.yo,
+    this.pareja,
+    this.onAmasar,
+    this.onHornear,
+  });
+
+  final EstadoCasita estado;
+  final DateTime ahora;
+  final bool ocupado;
+  final String? yo;
+  final String? pareja;
+  final VoidCallback? onAmasar;
+  final VoidCallback? onHornear;
+
+  @override
+  Widget build(BuildContext context) {
+    const receta = Receta.panCasero;
+    final pan = estado.pan;
+    final alcanza = estado.puedeCocinar(receta);
+    final quien = pan == null
+        ? null
+        : pan.de == yo
+        ? 'Amasaste'
+        : '${pareja ?? 'Tu pareja'} amasó';
+    final (String titulo, String texto, Widget? boton) = switch (pan) {
+      null => (
+        'Pan desde cero',
+        alcanza
+            ? 'Amasen la masa, déjenla crecer '
+                  '${PanCasero.texto(PanCasero.crece)} y después la hornean. '
+                  'Lleva ${receta.cuesta}.'
+            : 'Les falta: ${[for (final e in estado.faltan(receta).entries) '${e.value} ${e.key.emoji}'].join(' · ')}. '
+                  'Lleva ${receta.cuesta}.',
+        FilledButton(
+          key: const Key('pan-amasar'),
+          onPressed: ocupado || !alcanza ? null : onAmasar,
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+          child: const Text('Amasar la masa'),
+        ),
+      ),
+      final p when !p.listo(ahora) => (
+        'La masa está creciendo',
+        '$quien la masa. Faltan ${PanCasero.texto(p.falta(ahora))}: '
+            'les avisamos a los dos cuando crezca.',
+        null,
+      ),
+      _ => (
+        '¡Ya creció la masa!',
+        '$quien la masa y ya está lista para el horno.',
+        FilledButton(
+          key: const Key('pan-hornear'),
+          onPressed: ocupado ? null : onHornear,
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+          child: const Text('Hornear'),
+        ),
+      ),
+    };
+    final avance = switch (pan) {
+      null => 0.0,
+      final p =>
+        1 -
+            p.falta(ahora).inSeconds /
+                PanCasero.crece.inSeconds.clamp(1, 1 << 30),
+    };
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CustomPaint(
+                size: const Size(56, 48),
+                painter: MasaPainter(
+                  pan == null ? 0 : 0.3 + 0.7 * avance,
+                  AppTheme.azul,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titulo,
+                      style: TextStyle(
+                        color: AppTheme.azul,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    TextoDoodle(
+                      texto,
+                      style: const TextStyle(
+                        color: AppTheme.gris,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (pan != null && !pan.listo(ahora)) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: avance,
+                minHeight: 8,
+                color: AppTheme.amarillo,
+                backgroundColor: AppTheme.crema,
+              ),
+            ),
+          ],
+          if (boton != null) ...[const SizedBox(height: 10), boton],
+        ],
+      ),
+    );
+  }
+}
+
+/// Una bolita de masa que se ve más grande cuanto más creció (0 a 1).
+class MasaPainter extends CustomPainter {
+  MasaPainter(this.crecio, this.azul);
+
+  final double crecio;
+  final Color azul;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final bol = Path()
+      ..moveTo(s.width * 0.08, s.height * 0.55)
+      ..lineTo(s.width * 0.92, s.height * 0.55)
+      ..quadraticBezierTo(s.width * 0.85, s.height, s.width / 2, s.height)
+      ..quadraticBezierTo(
+        s.width * 0.15,
+        s.height,
+        s.width * 0.08,
+        s.height * 0.55,
+      )
+      ..close();
+    final alto = s.height * (0.18 + 0.35 * crecio);
+    final masa = Rect.fromCenter(
+      center: Offset(s.width / 2, s.height * 0.56),
+      width: s.width * (0.55 + 0.25 * crecio),
+      height: alto * 2,
+    );
+    final linea = Paint()
+      ..color = azul
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    canvas.drawArc(
+      masa,
+      math.pi,
+      math.pi,
+      true,
+      Paint()..color = const Color(0xFFF3DDB3),
+    );
+    canvas.drawArc(masa, math.pi, math.pi, false, linea);
+    canvas.drawPath(bol, Paint()..color = AppTheme.amarillo);
+    canvas.drawPath(bol, linea);
+  }
+
+  @override
+  bool shouldRepaint(MasaPainter o) => o.crecio != crecio || o.azul != azul;
 }
 
 /// Todo lo que tienen guardado: lo del huerto y lo del repartidor.
@@ -410,6 +612,7 @@ class _AvisoOlla extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nombre = olla.receta.nombre;
+    final paso = olla.receta.paso;
     return Card(
       color: const Color(0xFFFFF3DC),
       margin: EdgeInsets.zero,
@@ -433,9 +636,9 @@ class _AvisoOlla extends StatelessWidget {
                   child: TextoDoodle(
                     mia
                         ? '🍳 Pusiste $nombre en la olla. Falta que $pareja '
-                              'te ayude picando para que salga.'
+                              'te ayude ${paso.gerundio} para que salga.'
                         : '🍳 $pareja está cocinando $nombre. ¡Ayúdale a '
-                              'picar para que salga!',
+                              '${paso.verbo} para que salga!',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -451,7 +654,7 @@ class _AvisoOlla extends StatelessWidget {
               FilledButton(
                 onPressed: ocupado ? null : onPicar,
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                child: const TextoDoodle('Picar 🔪'),
+                child: Text(paso.boton),
               ),
           ],
         ),

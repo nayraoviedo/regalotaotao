@@ -2,7 +2,7 @@
 // Correr con: npm test
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import worker, { cronRecordatorios } from "../src/index.js";
+import worker, { cronRecordatorios, pasoCocina } from "../src/index.js";
 
 const PROJECT = "proyecto-prueba";
 const alg = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
@@ -276,12 +276,21 @@ test("compras de la casita avisan a la pareja", async () => {
   assert.equal((await call({ kind: "compra", coupleId: "c1", docId: "compra_sofa_azul" }, await idToken("beto"))).status, 403);
 });
 
-test("cocinar juntos: la pareja ayuda a picar", async () => {
+test("cocinar juntos: la pareja ayuda según la receta", async () => {
   const t = await idToken("ana");
   assert.equal((await call({ kind: "olla", coupleId: "c1", docId: "estado" }, t)).status, 200);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].notification.body, /^Ana está cocinando ramen\. Ayúdale a picar/);
+  assert.match(sent[0].notification.body, /^Ana está cocinando ramen\. Ayúdale a revolver/);
   assert.equal((await call({ kind: "olla", coupleId: "c1", docId: "estado" }, await idToken("beto"))).status, 403);
+});
+
+test("el paso de cocinar depende de la receta", () => {
+  assert.equal(pasoCocina("pizzaMargarita"), "amasar");
+  assert.equal(pasoCocina("batidoFresa"), "licuar");
+  assert.equal(pasoCocina("crepasFresa"), "voltear");
+  assert.equal(pasoCocina("sopaTomate"), "revolver");
+  assert.equal(pasoCocina("dumplings"), "enrollar");
+  assert.equal(pasoCocina("ensalada"), "picar");
 });
 
 test("las compras grandes le piden el sí a la pareja", async () => {

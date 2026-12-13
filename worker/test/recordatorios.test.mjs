@@ -18,8 +18,10 @@ function mundo(notas) {
   const sent = [];
   const limpias = new Set();
   const deps = {
-    async buscar(col, hasta) {
-      const campo = col === "casita" ? "avisarCosecha" : "avisarEn";
+    async buscar(nombre, hasta) {
+      const col = nombre === "panes" ? "casita" : nombre;
+      const campo =
+        nombre === "panes" ? "avisarPan" : col === "casita" ? "avisarCosecha" : "avisarEn";
       return Object.entries(docs)
         .filter(([p, d]) => p.split("/")[2] === col && d[campo] && d[campo] <= hasta)
         .map(([path, data]) => ({ path, data, updateTime: "t1" }));
@@ -31,6 +33,12 @@ function mundo(notas) {
       if (limpias.has(path)) return false;
       limpias.add(path);
       docs[path].avisarEn = null;
+      return true;
+    },
+    async limpiarPan(path) {
+      if (limpias.has(path + "#pan")) return false;
+      limpias.add(path + "#pan");
+      docs[path].avisarPan = null;
       return true;
     },
     async avanzarCosecha(path, valor) {
@@ -170,6 +178,28 @@ test("huerto: avisa cuando hay cosecha, reprograma la siguiente y no repite", as
     new Date(AHORA + 2 * dia).toISOString(),
   );
   m.sent.length = 0;
+  await revisarRecordatorios(m.deps, AHORA);
+  assert.deepEqual(m.sent, []);
+});
+
+test("pan casero: avisa a los dos cuando crece la masa, una sola vez", async () => {
+  const m = mundo({
+    "couples/c1/casita/estado": { avisarPan: hace(1), pan: { de: "ana", en: AHORA - 3 * 3600000 } },
+  });
+  const r = await revisarRecordatorios(m.deps, AHORA);
+  assert.equal(r.enviados, 2);
+  assert.deepEqual(m.sent.map(([uid, title]) => [uid, title]), [
+    ["ana", "🍞 ¡Ya creció la masa!"],
+    ["beto", "🍞 ¡Ya creció la masa!"],
+  ]);
+  assert.equal(m.docs["couples/c1/casita/estado"].avisarPan, null);
+  m.sent.length = 0;
+  await revisarRecordatorios(m.deps, AHORA);
+  assert.deepEqual(m.sent, []);
+});
+
+test("pan casero ya horneado: no avisa", async () => {
+  const m = mundo({ "couples/c1/casita/estado": { avisarPan: hace(1) } });
   await revisarRecordatorios(m.deps, AHORA);
   assert.deepEqual(m.sent, []);
 });

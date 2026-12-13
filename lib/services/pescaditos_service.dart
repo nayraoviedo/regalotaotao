@@ -850,6 +850,72 @@ class PescaditosService {
       _estado(coupleId)
           .set({'cocinando': FieldValue.delete()}, SetOptions(merge: true));
 
+  /// Pan desde cero, paso 1: [uid] amasó la masa (gasta lo de la
+  /// despensa) y queda creciendo [PanCasero.crece]. Cuando crece, el
+  /// Worker les avisa a los dos (`avisarPan`). Devuelve false si no
+  /// alcanza o ya hay una masa.
+  Future<bool> amasarPan(String coupleId, String uid) async {
+    final ref = _estado(coupleId);
+    const receta = Receta.panCasero;
+    return Db.instance.runTransaction((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      if (!estado.puedeCocinar(receta) || estado.pan != null) return false;
+      final ahora = DateTime.now();
+      tx.set(ref, {
+        'despensa': {
+          for (final e in receta.ingredientes.entries)
+            e.key.name: estado.hay(e.key) - e.value,
+        },
+        'pan': {'de': uid, 'en': ahora.millisecondsSinceEpoch},
+        'avisarPan': Timestamp.fromDate(ahora.add(PanCasero.crece)),
+      }, SetOptions(merge: true));
+      return true;
+    });
+  }
+
+  /// Pan desde cero, paso 2: la masa ya creció y [uid] la hornea. Sale el
+  /// pan casero (los gatitos lo comen y se anota en el libro). Devuelve
+  /// false si todavía no creció o ya lo hornearon.
+  Future<bool> hornearPan(String coupleId, String uid) async {
+    final ref = _estado(coupleId);
+    const receta = Receta.panCasero;
+    final pan = await Db.instance.runTransaction<PanCasero?>((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      final pan = estado.pan;
+      if (pan == null || !pan.listo(DateTime.now())) return null;
+      final cocinar = _alCocinar(estado, receta)..remove('despensa');
+      tx.set(ref, {
+        ...cocinar,
+        'pan': FieldValue.delete(),
+        'avisarPan': FieldValue.delete(),
+      }, SetOptions(merge: true));
+      return pan;
+    });
+    if (pan != null) {
+      unawaited(
+        ResumenService.instance.platoCocinado(coupleId, juntos: pan.de != uid),
+      );
+    }
+    return pan != null;
+  }
+
+  /// [uid] riega la maceta (una vez por semana cada uno). Devuelve la
+  /// maceta nueva, o null si ya la había regado esta semana.
+  Future<Maceta?> regarMaceta(
+    String coupleId,
+    String uid,
+    List<String> miembros,
+  ) async {
+    final ref = _estado(coupleId);
+    return Db.instance.runTransaction<Maceta?>((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      final nueva = estado.maceta.regar(uid, DateTime.now(), miembros);
+      if (nueva == null) return null;
+      tx.set(ref, {'maceta': nueva.datos()}, SetOptions(merge: true));
+      return nueva;
+    });
+  }
+
   /// Le pone nombre a un gatito bebé adoptado.
   Future<void> nombrarBebe(String coupleId, Cosa bebe, String nombre) =>
       _estado(coupleId).set({

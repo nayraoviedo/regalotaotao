@@ -23,6 +23,9 @@
 // También el huerto de la casita (couples/{c}/casita/estado, con
 // `avisarCosecha`): cuando una semilla cumple sus dos días, avisa a los dos
 // y reprograma el campo para la siguiente cosecha futura (o lo borra).
+//
+// Y el pan casero (la misma casita/estado, con `avisarPan`): cuando la masa
+// que amasaron termina de crecer, avisa a los dos que ya se puede hornear.
 
 // Si el Worker estuvo apagado, un recordatorio de hace más de un día ya no
 // se manda (solo se limpia).
@@ -34,6 +37,7 @@ const POR_VUELTA = 40;
  *   buscar(coleccion, hastaIso, limite) -> [{ path, data, updateTime }]
  *   leer(path)                           -> { data } | null
  *   limpiar(path, updateTime)            -> true si la ganó esta vuelta
+ *   limpiarPan(path, updateTime)         -> lo mismo con `avisarPan`
  *   enviar(uid, { title, body, canal, nota, cuando })
  *                                        -> manda a todos los celulares de uid
  *                                           (canal "recordatorio": alarma de
@@ -44,13 +48,15 @@ const POR_VUELTA = 40;
  */
 export async function revisarRecordatorios(deps, ahora = Date.now()) {
   const hasta = new Date(ahora).toISOString();
-  const [compartidas, privadas, cartas, capsulas, casitas, planes] = await Promise.all([
+  const [compartidas, privadas, cartas, capsulas, casitas, planes, panes] = await Promise.all([
     deps.buscar("notes", hasta, POR_VUELTA),
     deps.buscar("privateNotes", hasta, POR_VUELTA),
     deps.buscar("letters", hasta, POR_VUELTA),
     deps.buscar("capsulas", hasta, POR_VUELTA),
     deps.buscar("casita", hasta, POR_VUELTA),
     deps.buscar("planes", hasta, POR_VUELTA),
+    // "panes" es la misma casita, buscada por `avisarPan`.
+    deps.buscar("panes", hasta, POR_VUELTA),
   ]);
   const resumen = { enviados: 0, revisados: 0 };
   const todas = [
@@ -60,13 +66,16 @@ export async function revisarRecordatorios(deps, ahora = Date.now()) {
     ...capsulas.map((n) => ({ ...n, capsula: true })),
     ...casitas.map((n) => ({ ...n, casita: true })),
     ...planes.map((n) => ({ ...n, plan: true })),
+    ...panes.map((n) => ({ ...n, pan: true })),
   ];
   await Promise.all(
     todas.map(async (nota) => {
       try {
         // Primero se espera y después se suma: con `+= await` las vueltas en
         // paralelo leían el total viejo y se pisaban.
-        const n = await (nota.plan
+        const n = await (nota.pan
+          ? avisarPan(deps, nota, ahora)
+          : nota.plan
           ? avisarPlan(deps, nota, ahora)
           : nota.casita
           ? avisarCosecha(deps, nota, ahora)
@@ -130,6 +139,35 @@ async function avisarCosecha(deps, doc, ahora) {
     enviados += await deps.enviar(uid, {
       title: "🌱 ¡Hay algo para cosechar!",
       body: "Su huerto ya tiene verduras listas. Entren a la casita a recogerlas.",
+      canal: "notas",
+    });
+  }
+  return enviados;
+}
+
+async function avisarPan(deps, doc, ahora) {
+  const partes = doc.path.split("/");
+  if (
+    partes.length !== 4 ||
+    partes[0] !== "couples" ||
+    partes[2] !== "casita" ||
+    partes[3] !== "estado"
+  ) {
+    return 0;
+  }
+  const cuando = Date.parse(doc.data.avisarPan);
+  // Primero se limpia: si dos vueltas lo ven a la vez, solo una avisa.
+  if (!(await deps.limpiarPan(doc.path, doc.updateTime))) return 0;
+  if (!(ahora - cuando <= MUY_VIEJO_MS)) return 0;
+  // Si ya lo hornearon (o lo tiraron), no hay nada que avisar.
+  if (!doc.data.pan) return 0;
+  const couple = (await deps.leer(`couples/${partes[1]}`))?.data;
+  if (!couple || couple.endedAt != null) return 0;
+  let enviados = 0;
+  for (const uid of couple.members || []) {
+    enviados += await deps.enviar(uid, {
+      title: "🍞 ¡Ya creció la masa!",
+      body: "El pan que amasaron está listo para el horno. Entren a la cocina a hornearlo.",
       canal: "notas",
     });
   }

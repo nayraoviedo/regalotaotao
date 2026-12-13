@@ -651,14 +651,15 @@ const KINDS = {
       body: `${name} quiere comprar ${NOMBRES_CASITA[d.propuesta.cosa] || "algo"} para la casita. ¿Le das el sí?`,
     }),
   },
-  // Cocinar juntos: uno puso algo en la olla y la pareja tiene que picar.
+  // Cocinar juntos: uno puso algo en la olla y la pareja ayuda (picar,
+  // amasar, licuar… según la receta).
   olla: {
     collection: "casita",
     check: (d, uid) => d.cocinando?.de === uid,
     dedupeKey: (d) => d.cocinando.id,
     message: (name, d) => ({
       title: "🍳 ¡A cocinar juntos!",
-      body: `${name} está cocinando ${d.cocinando.nombre || "algo rico"}. Ayúdale a picar para que salga 🔪`,
+      body: `${name} está cocinando ${d.cocinando.nombre || "algo rico"}. Ayúdale a ${pasoCocina(d.cocinando.receta)} para que salga 🍳`,
     }),
   },
   // Juegos de pareja: al empezar una partida le toca a la pareja; cuando
@@ -860,6 +861,23 @@ function regalosEspeciales(d) {
 
 // Qué le toca hacer a quien recibe el aviso del teléfono (versión 3: el
 // turno que sigue es el número de turnos que ya hizo).
+// Lo que hace la pareja para ayudar a cocinar cada receta (igual que
+// `PasoCocina` en lib/models/casita.dart). Lo que no está aquí se pica.
+const PASOS_COCINA = {
+  amasar: ["pizzaTomate", "pizzaMargarita", "pizzaCuatroQuesos", "pizzaPepperoni", "pizzaVegetariana", "pizzaPollo", "pizzaAjo", "pizzaBerenjena", "panAjo", "panNavidad", "rollosCanela", "rollosCanelaGlaseado", "rollosCanelaChocolate", "rollosCanelaMiel", "rollosCanelaCalabaza", "rollosCanelaFresa", "rollosCanelaArandano", "galletas", "galletasChocolate", "galletasJengibre", "galletasNavidad", "pastelesLuna", "pastelesLunaFresa", "mochiFresa", "nianGao", "quiche", "tartaFresa", "pieCalabaza", "panCasero"],
+  licuar: ["batidoFresa", "jugoSandia", "smoothieArandanos", "gazpacho", "heladoSandia"],
+  voltear: ["panquequesArandanos", "crepasFresa", "wafflesFresa", "tortillaPapa", "panFrances", "omelette", "hamburguesa"],
+  revolver: ["sopaTomate", "cremaCalabaza", "sopaQuinua", "guisoArvejas", "sopaVerduras", "minestrone", "sopaCebolla", "sopaPollo", "sopaFideo", "cremaVerduras", "sopaMiso", "cremaZanahoria", "sopaAjo", "risotto", "congee", "ramen", "goulash", "curryCalabaza", "arrozLeche", "ponche", "purePapas"],
+  enrollar: ["dumplings", "zongziSalado", "zongziDulce", "sushi", "rollitosPrimavera", "tangyuan", "enchiladas"],
+};
+
+export function pasoCocina(receta) {
+  for (const [paso, recetas] of Object.entries(PASOS_COCINA)) {
+    if (recetas.includes(receta)) return paso;
+  }
+  return "picar";
+}
+
 export function textoTurnoTelefono(name, d, destino) {
   if ((d.version || 1) < 3) return `${name} ya hizo su parte del teléfono descompuesto`;
   const turno = (d.progreso || {})[destino] || 0;
@@ -939,6 +957,7 @@ export async function cronRecordatorios(env, ahora = Date.now()) {
       buscar: fs.buscarVencidos,
       leer: fs.get,
       limpiar: (path, updateTime) => fs.setNull(path, "avisarEn", updateTime),
+      limpiarPan: (path, updateTime) => fs.setNull(path, "avisarPan", updateTime),
       avanzarCosecha: (path, valor, updateTime) =>
         fs.setTimestamp(path, "avisarCosecha", valor, updateTime),
       enviar: (uid, msg) => pushToUser(sa, fs, uid, msg),
@@ -1120,10 +1139,14 @@ function firestore(sa) {
     },
 
     // Notas de cualquier pareja o usuario cuyo `avisarEn` ya pasó (la
-    // casita usa `avisarCosecha`). Necesita el índice de grupo de
-    // colecciones de firestore.indexes.json.
-    async buscarVencidos(coleccion, hastaIso, limite) {
-      const campo = coleccion === "casita" ? "avisarCosecha" : "avisarEn";
+    // casita usa `avisarCosecha`, y "panes" es la casita por `avisarPan`).
+    // Necesita el índice de grupo de colecciones de firestore.indexes.json.
+    async buscarVencidos(nombre, hastaIso, limite) {
+      const coleccion = nombre === "panes" ? "casita" : nombre;
+      const campo =
+        nombre === "panes" ? "avisarPan"
+        : nombre === "casita" ? "avisarCosecha"
+        : "avisarEn";
       const res = await fetch(`${base}:runQuery`, {
         method: "POST",
         headers: await headers(),

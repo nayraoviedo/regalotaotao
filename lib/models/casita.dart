@@ -1330,6 +1330,16 @@ enum Receta {
     {Comida.almuerzo, Comida.cena},
     fiestas: {Festividad.medioOtono},
     recetario: 'recetario_medio_otono',
+  ),
+
+  /// El pan desde cero: no va a la olla. Se amasa, la masa crece unas
+  /// horas y después se hornea ([PanCasero]).
+  panCasero(
+    'pan_casero',
+    'pan casero',
+    {Ingrediente.trigo: 2, Ingrediente.sal: 1, Ingrediente.mantequilla: 1},
+    {Comida.desayuno},
+    horno: true,
   );
 
   const Receta(
@@ -1340,7 +1350,11 @@ enum Receta {
     this.fiestas = const {},
     this.recetario,
     this.postre = false,
+    this.horno = false,
   });
+
+  /// Se hace aparte, en el horno ([PanCasero]): no sale en el menú.
+  final bool horno;
 
   /// Va en "Postres" en el menú (se comen en el desayuno o de merienda).
   final bool postre;
@@ -1352,6 +1366,7 @@ enum Receta {
   /// ¿Aparece en la cocina? (de temporada y, si es de un recetario, que lo
   /// hayan comprado).
   bool disponible(EstadoCasita estado, DateTime hoy) =>
+      !horno &&
       deTemporada(hoy) &&
       (recetario == null || estado.tenemos.contains(recetario));
 
@@ -1379,6 +1394,150 @@ enum Receta {
 
   /// Cuánto rato se lo siguen comiendo después de cocinarlo.
   static const dura = Duration(hours: 24);
+
+  /// Lo que hace la pareja para ayudar a que salga (según la receta).
+  PasoCocina get paso => PasoCocina.de(this);
+}
+
+/// Cocinar juntos: uno pone la receta en la olla y el otro ayuda con un
+/// paso que depende de la receta (amasar el pan, licuar el batido…).
+enum PasoCocina {
+  picar('Picar', 'picando', 'Toca la tabla para picar', veces: 6),
+  amasar('Amasar', 'amasando', 'Toca la masa para amasarla', veces: 8),
+  licuar(
+    'Licuar',
+    'licuando',
+    'Mantén apretado el botón hasta que esté licuado',
+    veces: 1,
+  ),
+  voltear(
+    'Voltear',
+    'volteando',
+    'Toca cuando la flecha esté en la zona amarilla',
+    veces: 2,
+  ),
+  revolver(
+    'Revolver',
+    'revolviendo',
+    'Gira el dedo dentro de la olla para revolver',
+    veces: 3,
+  ),
+  enrollar('Enrollar', 'enrollando', 'Toca cada uno para cerrarlo', veces: 4);
+
+  const PasoCocina(
+    this.boton,
+    this.gerundio,
+    this.instruccion, {
+    required this.veces,
+  });
+
+  /// "Amasar": el botón y el título.
+  final String boton;
+
+  /// "amasando": "te ayude amasando".
+  final String gerundio;
+
+  /// Qué hacer en el minijuego.
+  final String instruccion;
+
+  /// Cuántas veces (toques, vueltas, volteos…) hasta que sale.
+  final int veces;
+
+  /// "amasar" (en minúscula).
+  String get verbo => boton.toLowerCase();
+
+  static const _amasar = {
+    Receta.pizzaTomate,
+    Receta.pizzaMargarita,
+    Receta.pizzaCuatroQuesos,
+    Receta.pizzaPepperoni,
+    Receta.pizzaVegetariana,
+    Receta.pizzaPollo,
+    Receta.pizzaAjo,
+    Receta.pizzaBerenjena,
+    Receta.panAjo,
+    Receta.panNavidad,
+    Receta.rollosCanela,
+    Receta.rollosCanelaGlaseado,
+    Receta.rollosCanelaChocolate,
+    Receta.rollosCanelaMiel,
+    Receta.rollosCanelaCalabaza,
+    Receta.rollosCanelaFresa,
+    Receta.rollosCanelaArandano,
+    Receta.galletas,
+    Receta.galletasChocolate,
+    Receta.galletasJengibre,
+    Receta.galletasNavidad,
+    Receta.pastelesLuna,
+    Receta.pastelesLunaFresa,
+    Receta.mochiFresa,
+    Receta.nianGao,
+    Receta.quiche,
+    Receta.tartaFresa,
+    Receta.pieCalabaza,
+    Receta.panCasero,
+  };
+
+  static const _licuar = {
+    Receta.batidoFresa,
+    Receta.jugoSandia,
+    Receta.smoothieArandanos,
+    Receta.gazpacho,
+    Receta.heladoSandia,
+  };
+
+  static const _voltear = {
+    Receta.panquequesArandanos,
+    Receta.crepasFresa,
+    Receta.wafflesFresa,
+    Receta.tortillaPapa,
+    Receta.panFrances,
+    Receta.omelette,
+    Receta.hamburguesa,
+  };
+
+  static const _revolver = {
+    Receta.sopaTomate,
+    Receta.cremaCalabaza,
+    Receta.sopaQuinua,
+    Receta.guisoArvejas,
+    Receta.sopaVerduras,
+    Receta.minestrone,
+    Receta.sopaCebolla,
+    Receta.sopaPollo,
+    Receta.sopaFideo,
+    Receta.cremaVerduras,
+    Receta.sopaMiso,
+    Receta.cremaZanahoria,
+    Receta.sopaAjo,
+    Receta.risotto,
+    Receta.congee,
+    Receta.ramen,
+    Receta.goulash,
+    Receta.curryCalabaza,
+    Receta.arrozLeche,
+    Receta.ponche,
+    Receta.purePapas,
+  };
+
+  static const _enrollar = {
+    Receta.dumplings,
+    Receta.zongziSalado,
+    Receta.zongziDulce,
+    Receta.sushi,
+    Receta.rollitosPrimavera,
+    Receta.tangyuan,
+    Receta.enchiladas,
+  };
+
+  static PasoCocina de(Receta r) {
+    if (_amasar.contains(r)) return amasar;
+    if (_licuar.contains(r)) return licuar;
+    if (_voltear.contains(r)) return voltear;
+    if (_revolver.contains(r)) return revolver;
+    if (_enrollar.contains(r)) return enrollar;
+    return picar;
+  }
 }
 
 /// Los cuartos de la casita. La sala viene con la casita; los demás se
@@ -2873,9 +3032,18 @@ class EstadoCasita {
     this.reparto,
     this.olla,
     this.libro = const {},
+    this.pan,
+    this.maceta = Maceta.nueva,
   });
 
   static const vacio = EstadoCasita();
+
+  /// El pan desde cero: la masa que amasaron y que está creciendo (null si
+  /// no hay).
+  final PanCasero? pan;
+
+  /// La maceta que crece cuando la riegan los dos en la semana.
+  final Maceta maceta;
 
   /// Monedero compartido de la pareja.
   final int pescaditos;
@@ -3236,6 +3404,8 @@ class EstadoCasita {
       },
       reparto: d['reparto'] as String?,
       olla: Olla.fromMap(d['cocinando']),
+      pan: PanCasero.fromMap(d['pan']),
+      maceta: Maceta.fromMap(d['maceta']),
       libro: {
         for (final e in ((d['libro'] as Map?) ?? const {}).entries)
           if (Receta.values.asNameMap()[e.key] case final r?)
@@ -3885,5 +4055,123 @@ class EntradaLibro {
         ultima: DateTime.fromMillisecondsSinceEpoch(u.toInt()),
       ),
     _ => null,
+  };
+}
+
+/// El pan desde cero (`casita/estado.pan`): uno lo amasa, la masa crece
+/// unas horas y después cualquiera de los dos lo hornea.
+class PanCasero {
+  const PanCasero({required this.de, required this.en});
+
+  /// Cuánto tarda en crecer la masa.
+  static const crece = Duration(hours: 3);
+
+  /// uid de quien lo amasó.
+  final String de;
+
+  /// Cuándo lo amasó (milisegundos).
+  final int en;
+
+  DateTime get amasado => DateTime.fromMillisecondsSinceEpoch(en);
+  DateTime get creceEn => amasado.add(crece);
+
+  /// ¿Ya creció la masa?
+  bool listo(DateTime ahora) => !ahora.isBefore(creceEn);
+
+  /// Cuánto falta para que crezca (cero si ya creció).
+  Duration falta(DateTime ahora) =>
+      listo(ahora) ? Duration.zero : creceEn.difference(ahora);
+
+  /// "2 h 10 min", "25 min", "menos de un minuto".
+  static String texto(Duration d) {
+    final h = d.inHours;
+    final m = d.inMinutes % 60;
+    if (h == 0 && m == 0) return 'menos de un minuto';
+    if (h == 0) return '$m min';
+    if (m == 0) return '$h h';
+    return '$h h $m min';
+  }
+
+  static PanCasero? fromMap(Object? m) => switch (m) {
+    {'de': final String de, 'en': final num en} => PanCasero(
+      de: de,
+      en: en.toInt(),
+    ),
+    _ => null,
+  };
+}
+
+/// La maceta de la casita (`casita/estado.maceta`): cada uno la riega una
+/// vez por semana; cuando la regaron los dos, crece un poquito.
+class Maceta {
+  const Maceta({this.etapa = 0, this.semana, this.regaron = const []});
+
+  static const nueva = Maceta();
+
+  /// Cuántas veces creció (0 = tierra con semilla). Desde [conFlor] ya
+  /// tiene flor, y cada semana más le sale otra.
+  final int etapa;
+
+  /// La semana (lunes "yyyy-MM-dd") de [regaron].
+  final String? semana;
+
+  /// Quiénes la regaron esa semana (uids).
+  final List<String> regaron;
+
+  static const conFlor = 4;
+
+  static const nombres = [
+    'Una semillita',
+    'Un brote',
+    'Unas hojitas',
+    'Una plantita',
+    'Una flor',
+  ];
+
+  /// "Una flor", "3 flores"…
+  String get nombre {
+    if (etapa < conFlor) return nombres[etapa];
+    final flores = etapa - conFlor + 1;
+    return flores == 1 ? 'Una flor' : '$flores flores';
+  }
+
+  /// Quiénes ya la regaron en la semana de [hoy].
+  List<String> regaronEn(DateTime hoy) =>
+      semana == Repartidor.semana(hoy) ? regaron : const [];
+
+  /// ¿[uid] ya la regó esta semana?
+  bool yaRego(String uid, DateTime hoy) => regaronEn(hoy).contains(uid);
+
+  /// La maceta después de que [uid] la riega [hoy]. Crece cuando la
+  /// regaron todos los de [miembros] esa semana (uno solo si no tienen
+  /// pareja). Null si ya la había regado esta semana.
+  Maceta? regar(String uid, DateTime hoy, List<String> miembros) {
+    if (yaRego(uid, hoy)) return null;
+    final antes = regaronEn(hoy);
+    final ahora = [...antes, uid];
+    bool todos(List<String> r) =>
+        (miembros.isEmpty ? [uid] : miembros).every(r.contains);
+    return Maceta(
+      etapa: !todos(antes) && todos(ahora) ? etapa + 1 : etapa,
+      semana: Repartidor.semana(hoy),
+      regaron: ahora,
+    );
+  }
+
+  Map<String, Object> datos() => {
+    'etapa': etapa,
+    'semana': ?semana,
+    'regaron': regaron,
+  };
+
+  static Maceta fromMap(Object? m) => switch (m) {
+    {'etapa': final num e} => Maceta(
+      etapa: e.toInt().clamp(0, 999),
+      semana: m['semana'] as String?,
+      regaron: [
+        for (final u in (m['regaron'] as List?) ?? const []) ?u as String?,
+      ],
+    ),
+    _ => nueva,
   };
 }
