@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
+import 'package:image/image.dart' as img;
 
 import '../models/casita.dart';
 
@@ -51,4 +55,40 @@ List<int> colores(Uint8List rgba) => [
 int _tono(int v) {
   final t = ((v / 24).round() * 24);
   return t > 255 ? 255 : t;
+}
+
+/// Convierte una foto en el JPG chiquito del cuadro (sin pixelar):
+/// recorta el centro con la forma del hueco y la deja de
+/// [Casita.fotoJpgAncho] × [Casita.fotoJpgAlto]. Devuelve el base64, que
+/// cabe en el documento de la casita (las reglas revisan el largo).
+String? fotoParaCuadro(Uint8List bytes) {
+  final im = img.decodeImage(bytes);
+  if (im == null) return null;
+  final o = img.bakeOrientation(im);
+  const w = Casita.fotoJpgAncho;
+  const h = Casita.fotoJpgAlto;
+  // Recorte del centro con la forma del cuadro.
+  final escala = math.min(o.width / w, o.height / h);
+  final rw = (w * escala).round().clamp(1, o.width);
+  final rh = (h * escala).round().clamp(1, o.height);
+  final recorte = img.copyCrop(
+    o,
+    x: (o.width - rw) ~/ 2,
+    y: (o.height - rh) ~/ 2,
+    width: rw,
+    height: rh,
+  );
+  final chica = img.copyResize(
+    recorte,
+    width: w,
+    height: h,
+    interpolation: img.Interpolation.average,
+  );
+  var calidad = 85;
+  var b64 = base64Encode(img.encodeJpg(chica, quality: calidad));
+  while (b64.length > Casita.maxFotoJpg && calidad > 30) {
+    calidad -= 10;
+    b64 = base64Encode(img.encodeJpg(chica, quality: calidad));
+  }
+  return b64.length > Casita.maxFotoJpg ? null : b64;
 }

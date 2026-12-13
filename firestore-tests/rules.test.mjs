@@ -361,6 +361,10 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
   await ok('A pone el aviso de cosecha', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarCosecha:new Date()},{merge:true}));
   await no('el aviso de cosecha es un timestamp', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarCosecha:'mañana'},{merge:true}));
   await ok('A pone su foto pixelada en el cuadro', setDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:Array(168).fill(4294967295)},{merge:true}));
+  await ok('A pone su foto de verdad en el cuadro', setDoc(doc(db('A'),'couples/c1/casita/estado'),{fotoJpg:'x'.repeat(50000),foto:deleteField()},{merge:true}));
+  await no('la foto del cuadro no puede pesar de más', setDoc(doc(db('A'),'couples/c1/casita/estado'),{fotoJpg:'x'.repeat(60001)},{merge:true}));
+  await no('la foto del cuadro es texto', setDoc(doc(db('A'),'couples/c1/casita/estado'),{fotoJpg:123},{merge:true}));
+  await ok('B quita la foto del cuadro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{fotoJpg:deleteField()},{merge:true}));
   await no('la foto tiene que ser de 14 × 12', setDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:Array(5000).fill(1)},{merge:true}));
   await ok('A quita la foto', updateDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:deleteField()}));
   await ok('A elige una meta para la alcancía', setDoc(doc(db('A'),'couples/c1/casita/estado'),{meta:'cuarto_jardin'},{merge:true}));

@@ -1377,7 +1377,7 @@ service cloud.firestore {
           && docId == 'estado'
           && request.resource.data.keys()
                .hasOnly(['pescaditos', 'ultimoMov', 'tenemos', 'comidas', 'semillas', 'puestos',
-                         'ropa', 'ropaDueno', 'topes', 'foto', 'regalos', 'meta', 'ahorrado',
+                         'ropa', 'ropaDueno', 'topes', 'foto', 'fotoJpg', 'regalos', 'meta', 'ahorrado',
                          'aportes', 'propuesta', 'pushSentFor', 'bebes', 'sembrado',
                          'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro'])
           // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
@@ -1423,6 +1423,10 @@ service cloud.firestore {
           && (!('foto' in request.resource.data)
               || (request.resource.data.foto is list
                   && request.resource.data.foto.size() == 168))
+          // La foto de verdad del cuadro: un JPG chiquito en base64.
+          && (!('fotoJpg' in request.resource.data)
+              || (request.resource.data.fotoJpg is string
+                  && request.resource.data.fotoJpg.size() <= 60000))
           && (soloDecora() || conMovimiento());
         allow delete: if false;
       }

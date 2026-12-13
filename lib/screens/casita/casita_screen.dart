@@ -157,8 +157,8 @@ class CasitaView extends StatefulWidget {
   final Future<void> Function(Lugar lugar, Cosa? cosa) onPoner;
   final Future<void> Function(String gatito, Parte parte, Cosa? cosa) onVestir;
 
-  /// Guarda (o quita, con `null`) su foto pixelada del cuadro.
-  final Future<void> Function(List<int>? foto)? onFoto;
+  /// Guarda (o quita, con `null`) su foto del cuadro (JPG en base64).
+  final Future<void> Function(String? foto)? onFoto;
 
   /// Le da de comer [comida] a los gatitos (gasta una porción).
   final Future<void> Function(Cosa comida)? onComer;
@@ -719,17 +719,18 @@ class _CasitaViewState extends State<CasitaView> {
   bool _subiendoFoto = false;
   static final _cuadroFoto = Catalogo.porId('cuadro_foto')!;
 
-  /// Elige una foto, la pixela y la pone en el cuadro "Foto de los dos".
+  /// Elige una foto, la achica y la pone en el cuadro "Foto de los dos".
   Future<void> _elegirFoto(Cosa cuadro) async {
     setState(() => _subiendoFoto = true);
     try {
       final bytes = await ElegirImagen.elegir(
         context,
-        maxLado: 800,
+        maxLado: 1200,
         calidad: 90,
       );
       if (bytes == null) return;
-      final foto = await pixelarFoto(bytes);
+      final foto = fotoParaCuadro(bytes);
+      if (foto == null) throw StateError('No se pudo leer la foto');
       await widget.onFoto!(foto);
       if (_estado.puesto(Lugar.cuadro)?.id != cuadro.id) {
         await widget.onPoner(Lugar.cuadro, cuadro);
@@ -1689,7 +1690,7 @@ class _CasitaViewState extends State<CasitaView> {
               widget.onFoto != null &&
               _estado.tiene(_cuadroFoto))
             _FotoDelCuadro(
-              hayFoto: _estado.foto != null,
+              hayFoto: _estado.hayFoto,
               cargando: _subiendoFoto,
               onElegir: () => _elegirFoto(_cuadroFoto),
               onQuitar: () => widget.onFoto!(null),
@@ -2260,7 +2261,7 @@ class _ComoGanar extends StatelessWidget {
   }
 }
 
-/// Para poner una foto real de los dos (pixelada) en el cuadro.
+/// Para poner una foto real de los dos en el cuadro.
 class _FotoDelCuadro extends StatelessWidget {
   const _FotoDelCuadro({
     required this.hayFoto,
@@ -2289,8 +2290,8 @@ class _FotoDelCuadro extends StatelessWidget {
           Text(
             hayFoto
                 ? 'Su foto está en el cuadro "Foto de los dos".'
-                : 'Pongan una foto real de los dos en el cuadro: '
-                      'aparece pixelada en la pared.',
+                : 'Pongan una foto real de los dos en el cuadro de la '
+                      'pared.',
             style: const TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 8),
@@ -2302,7 +2303,7 @@ class _FotoDelCuadro extends StatelessWidget {
                 onPressed: cargando ? null : onElegir,
                 child: Text(
                   cargando
-                      ? 'Pixelando…'
+                      ? 'Poniendo la foto…'
                       : hayFoto
                       ? 'Cambiar foto'
                       : 'Elegir foto',

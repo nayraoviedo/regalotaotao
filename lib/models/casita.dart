@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -80,6 +82,12 @@ class Casita {
   static const fotoAlto = 12;
   static const fotoX = 50;
   static const fotoY = 21;
+
+  /// La foto de verdad del cuadro: tamaño del JPG (misma forma que el
+  /// hueco, 14 × 12) y largo máximo en base64 (lo revisan las reglas).
+  static const fotoJpgAncho = 280;
+  static const fotoJpgAlto = 240;
+  static const maxFotoJpg = 60000;
 }
 
 /// Momento del día en la casita, según la hora real.
@@ -2849,6 +2857,7 @@ class EstadoCasita {
     this.ropa = const {},
     this.ropaDueno = const {},
     this.foto,
+    this.fotoJpg,
     this.regalos = const {},
     this.meta,
     this.ahorrado = 0,
@@ -2894,6 +2903,31 @@ class EstadoCasita {
   /// Su foto pixelada para el cuadro: [Casita.fotoAncho] × [Casita.fotoAlto]
   /// colores ARGB, fila por fila. `null` si no subieron ninguna.
   final List<int>? foto;
+
+  /// Su foto de verdad para el cuadro (JPG chiquito, sin pixelar). Si está,
+  /// se usa en vez de [foto].
+  final Uint8List? fotoJpg;
+
+  /// Hay alguna foto en el cuadro (de verdad o pixelada, de antes).
+  bool get hayFoto => fotoJpg != null || foto != null;
+
+  /// La última foto leída: así no se vuelve a decodificar (ni parpadea) cada
+  /// vez que cambia otra cosa del estado.
+  static String? _ultimoJpg;
+  static Uint8List? _ultimosBytes;
+
+  static Uint8List? _bytesDe(Object? b64) {
+    if (b64 is! String || b64.isEmpty) return null;
+    if (b64 == _ultimoJpg) return _ultimosBytes;
+    try {
+      final bytes = base64Decode(b64);
+      _ultimoJpg = b64;
+      _ultimosBytes = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Regalos sorpresa todavía envueltos, por id de la [Cosa].
   final Map<String, Regalo> regalos;
@@ -3217,6 +3251,7 @@ class EstadoCasita {
           l.cast<int>(),
         _ => null,
       },
+      fotoJpg: _bytesDe(d['fotoJpg']),
     );
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -107,12 +108,16 @@ class CuartoCasita extends StatelessWidget {
             )
           else
             CapaCasita(a, key: ValueKey(a)),
-          // Su foto, pixelada, dentro del marco del cuadro.
-          if (foto != null && a == cuadroFoto && cuarto == Cuarto.sala)
-            CustomPaint(
-              key: const ValueKey('foto'),
-              painter: FotoPixelada(foto),
-            ),
+          // Su foto dentro del marco del cuadro: la de verdad, o la
+          // pixelada de antes.
+          if (a == cuadroFoto && cuarto == Cuarto.sala)
+            if (estado.fotoJpg case final jpg?)
+              FotoDelCuadro(key: const ValueKey('foto'), jpg: jpg)
+            else if (foto != null)
+              CustomPaint(
+                key: const ValueKey('foto'),
+                painter: FotoPixelada(foto),
+              ),
         ],
       ],
     );
@@ -290,6 +295,39 @@ class BebesPaseando extends StatelessWidget {
       ),
     );
   }
+}
+
+/// La foto de verdad del cuadro, sin pixelar, puesta justo en el hueco
+/// del marco (en un lienzo del tamaño del cuarto).
+class FotoDelCuadro extends StatelessWidget {
+  const FotoDelCuadro({super.key, required this.jpg});
+
+  final Uint8List jpg;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final px = c.maxWidth / Casita.ancho;
+      final py = c.maxHeight / Casita.alto;
+      return Stack(
+        children: [
+          Positioned(
+            left: Casita.fotoX * px,
+            top: Casita.fotoY * py,
+            width: Casita.fotoAncho * px,
+            height: Casita.fotoAlto * py,
+            child: Image.memory(
+              jpg,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) => const SizedBox(),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// Pinta la foto pixelada en el hueco del cuadro (en un lienzo del tamaño

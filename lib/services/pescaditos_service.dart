@@ -986,10 +986,12 @@ class PescaditosService {
     });
   }
 
-  /// Pone su foto pixelada en el cuadro (o la quita, con `null`).
-  Future<void> ponerFoto(String coupleId, List<int>? foto) =>
-      _estado(coupleId)
-          .set({'foto': foto ?? FieldValue.delete()}, SetOptions(merge: true));
+  /// Pone su foto (el JPG en base64, sin pixelar) en el cuadro, o la quita
+  /// con `null`. La foto pixelada de antes se borra.
+  Future<void> ponerFoto(String coupleId, String? jpg) => _estado(coupleId).set(
+    {'fotoJpg': jpg ?? FieldValue.delete(), 'foto': FieldValue.delete()},
+    SetOptions(merge: true),
+  );
 
   /// Le pone (o quita, con `null`) una prenda a [gatito]. Si la prenda es
   /// vieja y no tenía dueño, el primero que se la pone se queda con ella.

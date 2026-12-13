@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:taotao/models/app_user.dart';
 import 'package:taotao/models/casita.dart';
@@ -246,6 +248,32 @@ void main() {
 
       final c = colores(Uint8List.fromList([250, 13, 100, 255, 0, 0, 0, 255]));
       expect(c, [0xFFF01860, 0xFF000000]);
+    });
+
+    test('la foto de verdad del cuadro: recortada, chiquita y sin pixelar', () {
+      // Una foto de 1000 × 500: se recorta el centro con la forma del hueco.
+      final grande = img.Image(width: 1000, height: 500);
+      img.fill(grande, color: img.ColorRgb8(200, 120, 40));
+      final b64 = fotoParaCuadro(img.encodeJpg(grande));
+      expect(b64, isNotNull);
+      expect(b64!.length, lessThanOrEqualTo(Casita.maxFotoJpg));
+      final jpg = img.decodeJpg(base64Decode(b64))!;
+      expect(jpg.width, Casita.fotoJpgAncho);
+      expect(jpg.height, Casita.fotoJpgAlto);
+
+      final e = EstadoCasita.fromMap({'fotoJpg': b64});
+      expect(e.fotoJpg, isNotNull);
+      expect(e.hayFoto, isTrue);
+      // La misma foto no se vuelve a decodificar.
+      expect(
+        identical(EstadoCasita.fromMap({'fotoJpg': b64}).fotoJpg, e.fotoJpg),
+        isTrue,
+      );
+      expect(
+        EstadoCasita.fromMap({'fotoJpg': 'no es base64!'}).fotoJpg,
+        isNull,
+      );
+      expect(EstadoCasita.fromMap({}).hayFoto, isFalse);
     });
   });
 
