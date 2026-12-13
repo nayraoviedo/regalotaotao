@@ -85,6 +85,10 @@ beforeEach(() => {
     "couples/c1/rompecabezas/r1": { por: "ana", estado: "terminada", orden: [] },
     "couples/c1/sudokus/s1": { por: "ana", estado: "jugando", nivel: "medio" },
     "couples/c1/telefonos/t0": { por: "ana", estado: "jugando", progreso: {} },
+    "couples/c1/palabras/p1": { palabra: "GATOS", estado: "jugando", intentos: { ana: ["MIMOS", "PATOS", "GATOS"], beto: ["NUBES"] } },
+    "couples/c1/palabras/p2": { palabra: "GATOS", estado: "terminada", intentos: { beto: ["GATOS"], ana: ["AAAAA", "AAAAA", "AAAAA", "AAAAA", "AAAAA", "AAAAA"] } },
+    "couples/c1/verdades/v1": { de: "ana", frases: ["a", "b", "c"], mentira: 1, estado: "esperando" },
+    "couples/c1/verdades/v2": { de: "beto", frases: ["a", "b", "c"], mentira: 2, respuesta: 2, estado: "terminada" },
     "couples/c1/telefonos/t1": { por: "ana", estado: "jugando", progreso: { ana: 2, beto: 1 } },
     "couples/c1/telefonos/t2": { por: "ana", estado: "jugando", progreso: { ana: 1, beto: 2 } },
     "couples/c1/telefonos/t3": { por: "ana", estado: "terminada", progreso: { ana: 4, beto: 4 } },
@@ -282,6 +286,23 @@ test("cocinar juntos: la pareja ayuda según la receta", async () => {
   assert.equal(sent.length, 1);
   assert.match(sent[0].notification.body, /^Ana está cocinando ramen\. Ayúdale a revolver/);
   assert.equal((await call({ kind: "olla", coupleId: "c1", docId: "estado" }, await idToken("beto"))).status, 403);
+});
+
+test("palabra del día: avisa al terminar y cuando terminan los dos", async () => {
+  assert.equal((await call({ kind: "palabra", coupleId: "c1", docId: "p1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "palabra", coupleId: "c1", docId: "p1" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[0].notification.body, "Ana adivinó la palabra de hoy en 3 intentos. ¿Y tú?");
+  assert.equal((await call({ kind: "palabra", coupleId: "c1", docId: "p2" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[1].notification.title, "🔤 ¡Ya pueden comparar!");
+});
+
+test("dos verdades y una mentira: avisa al escribirlas y al adivinar", async () => {
+  assert.equal((await call({ kind: "verdades", coupleId: "c1", docId: "v1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "verdades", coupleId: "c1", docId: "v1" }, await idToken("ana"))).status, 200);
+  assert.match(sent[0].notification.body, /^Ana escribió dos verdades y una mentira/);
+  // v2 la escribió Beto y Ana ya eligió: el aviso es para Beto.
+  assert.equal((await call({ kind: "verdades", coupleId: "c1", docId: "v2" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[1].notification.body, "Ana descubrió cuál era tu mentira");
 });
 
 test("el paso de cocinar depende de la receta", () => {

@@ -774,6 +774,49 @@ const KINDS = {
             }
           : { title: "📞 ¡Te toca!", body: textoTurnoTelefono(name, d, partner) },
   },
+  // La palabra del día: quien terminó le avisa a su pareja (y cuando
+  // terminan los dos, ya pueden comparar).
+  palabra: {
+    collection: "palabras",
+    check: (d, uid) => terminoPalabra(d, uid),
+    dedupeKey: (d) => `termino-${JSON.stringify(
+      Object.keys(d.intentos || {}).filter((u) => terminoPalabra(d, u)).sort(),
+    )}`,
+    message: (name, d, uid, partner) => {
+      const mios = (d.intentos || {})[uid] || [];
+      const adivino = mios.includes(d.palabra);
+      if (terminoPalabra(d, partner)) {
+        return {
+          title: "🔤 ¡Ya pueden comparar!",
+          body: `${name} también terminó la palabra del día. Entra a ver sus tableros`,
+        };
+      }
+      return {
+        title: "🔤 La palabra del día",
+        body: adivino
+          ? `${name} adivinó la palabra de hoy en ${mios.length} ${mios.length === 1 ? "intento" : "intentos"}. ¿Y tú?`
+          : `${name} ya jugó la palabra de hoy. ¿Tú la sacas?`,
+      };
+    },
+  },
+  // Dos verdades y una mentira: al escribirlas le toca a la pareja; al
+  // adivinar, quien las escribió ve si cayó.
+  verdades: {
+    collection: "verdades",
+    check: (d, uid, partner) =>
+      (d.estado === "esperando" && d.de === uid) ||
+      (d.estado === "terminada" && d.de === partner),
+    dedupeKey: (d) => d.estado,
+    message: (name, d) =>
+      d.estado === "esperando"
+        ? {
+            title: "🤔 ¿Cuál es la mentira?",
+            body: `${name} escribió dos verdades y una mentira sobre sí. Entra a adivinar cuál es la mentira`,
+          }
+        : d.respuesta === d.mentira
+          ? { title: "🤔 ¡Te descubrió!", body: `${name} descubrió cuál era tu mentira` }
+          : { title: "🤔 ¡Cayó!", body: `${name} no descubrió tu mentira. Entra a ver qué eligió` },
+  },
   // Tu pareja abrió la nota privada que le compartiste. Aquí quien llama
   // es quien la leyó, y el aviso va para quien la escribió.
   notaLeida: {
@@ -876,6 +919,12 @@ export function pasoCocina(receta) {
     if (recetas.includes(receta)) return paso;
   }
   return "picar";
+}
+
+// ¿[uid] ya terminó la palabra del día? (la adivinó o usó sus 6 intentos)
+export function terminoPalabra(d, uid) {
+  const l = (d.intentos || {})[uid] || [];
+  return l.length >= 6 || (l.length > 0 && l[l.length - 1] === d.palabra);
 }
 
 export function textoTurnoTelefono(name, d, destino) {

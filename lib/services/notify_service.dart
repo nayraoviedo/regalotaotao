@@ -32,6 +32,8 @@ enum NotifyKind {
   capitulo,
   ruleta,
   plan,
+  palabra,
+  verdades,
 }
 
 /// Le pide al Worker de Cloudflare que avise a la pareja.

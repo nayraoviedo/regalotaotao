@@ -682,6 +682,55 @@ await no('A no termina la pareja a nombre de B', updateDoc(doc(db('A'),'couples'
   await no('A no juega un quinto turno', updateDoc(doc(db('A'),T),{'progreso.A':5}));
   await ok('A gana 8 por el teléfono', cobrar('A','telefono',1,8,hay+36,'t1',{},'telefonos'));
   await no('A no cobra el teléfono dos veces', cobrar('A','telefono',2,8,hay+44,'t1',{},'telefonos'));
+
+  // La palabra del día para dos.
+  const hu = new Date().toISOString().slice(0, 10);
+  const P = 'couples/c1/palabras/' + hu;
+  await no('la palabra tiene 5 letras', setDoc(doc(db('A'),P),{palabra:'GATO',intentos:{A:['MIMOS']},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('A no juega por B', setDoc(doc(db('A'),P),{palabra:'GATOS',intentos:{B:['MIMOS']},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('no se empieza terminada', setDoc(doc(db('A'),P),{palabra:'GATOS',intentos:{A:['MIMOS']},estado:'terminada',creadaEn:serverTimestamp()}));
+  await no('no se juega la de hace un mes', setDoc(doc(db('A'),'couples/c1/palabras/2020-01-01'),{palabra:'GATOS',intentos:{A:['MIMOS']},estado:'jugando',creadaEn:serverTimestamp()}));
+  await ok('A prueba su primera palabra', setDoc(doc(db('A'),P),{palabra:'GATOS',intentos:{A:['MIMOS']},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('A no prueba dos a la vez', updateDoc(doc(db('A'),P),{'intentos.A':['MIMOS','PATOS','GANSO']}));
+  await no('A no cambia un intento viejo', updateDoc(doc(db('A'),P),{'intentos.A':['NUBES','PATOS']}));
+  await no('A no prueba algo que no es palabra', updateDoc(doc(db('A'),P),{'intentos.A':['MIMOS','ab1']}));
+  await no('A no toca los intentos de B', updateDoc(doc(db('A'),P),{'intentos.B':['PATOS']}));
+  await no('A no cambia la palabra', updateDoc(doc(db('A'),P),{palabra:'MIMOS'}));
+  await ok('A la adivina', updateDoc(doc(db('A'),P),{'intentos.A':['MIMOS','GATOS']}));
+  await no('A no sigue después de adivinarla', updateDoc(doc(db('A'),P),{'intentos.A':['MIMOS','GATOS','PATOS']}));
+  await ok('B prueba con la Ñ', updateDoc(doc(db('B'),P),{'intentos.B':['NIÑOS']}));
+  await no('B no la deja abierta al terminar', updateDoc(doc(db('B'),P),{'intentos.B':['NIÑOS','GATOS']}));
+  await no('A no cobra antes de que terminen', cobrar('A','palabra',1,8,hay+44,hu,{},'palabras'));
+  await ok('B la adivina y terminan', updateDoc(doc(db('B'),P),{'intentos.B':['NIÑOS','GATOS'],estado:'terminada',terminadaEn:serverTimestamp()}));
+  await ok('A gana 8 por la palabra', cobrar('A','palabra',1,8,hay+44,hu,{},'palabras'));
+  await no('A no la cobra dos veces', cobrar('A','palabra',2,8,hay+52,hu,{},'palabras'));
+  const P2 = 'couples/c1/palabras/' + new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  await ok('A empieza la de mañana', setDoc(doc(db('A'),P2),{palabra:'NUBES',intentos:{A:['AAAAA']},estado:'jugando',creadaEn:serverTimestamp()}));
+  for (let i = 2; i <= 6; i++) {
+    await ok(`A prueba el intento ${i}`, updateDoc(doc(db('A'),P2),{'intentos.A':Array(i).fill('AAAAA')}));
+  }
+  await no('A no tiene un séptimo intento', updateDoc(doc(db('A'),P2),{'intentos.A':Array(7).fill('AAAAA')}));
+
+  // Dos verdades y una mentira.
+  const V = 'couples/c1/verdades/v1';
+  const frases = ['Me gusta el mango', 'Nunca vi la nieve', 'Tengo tres hermanos'];
+  await no('A no escribe a nombre de B', setDoc(doc(db('A'),V),{de:'B',frases,mentira:1,estado:'esperando',creadaEn:serverTimestamp()}));
+  await no('son tres frases', setDoc(doc(db('A'),V),{de:'A',frases:frases.slice(0,2),mentira:1,estado:'esperando',creadaEn:serverTimestamp()}));
+  await no('la mentira es una de las tres', setDoc(doc(db('A'),V),{de:'A',frases,mentira:3,estado:'esperando',creadaEn:serverTimestamp()}));
+  await no('sin frases vacías', setDoc(doc(db('A'),V),{de:'A',frases:['a','','c'],mentira:0,estado:'esperando',creadaEn:serverTimestamp()}));
+  await ok('A escribe dos verdades y una mentira', setDoc(doc(db('A'),V),{de:'A',frases,mentira:1,estado:'esperando',creadaEn:serverTimestamp()}));
+  await no('C no las ve', getDoc(doc(db('C'),V)));
+  await no('A no adivina las suyas', updateDoc(doc(db('A'),V),{respuesta:1,estado:'terminada',respondidaEn:serverTimestamp()}));
+  await no('B no cambia la mentira', updateDoc(doc(db('B'),V),{mentira:0}));
+  await no('B no elige una cuarta', updateDoc(doc(db('B'),V),{respuesta:5,estado:'terminada',respondidaEn:serverTimestamp()}));
+  await ok('B elige cuál es la mentira', updateDoc(doc(db('B'),V),{respuesta:1,estado:'terminada',respondidaEn:serverTimestamp()}));
+  await no('B no cambia su respuesta', updateDoc(doc(db('B'),V),{respuesta:2}));
+  await ok('B gana 8', cobrar('B','verdades',1,8,hay+52,'v1',{},'verdades'));
+  await ok('A también gana 8', cobrar('A','verdades',1,8,hay+60,'v1',{},'verdades'));
+  // Que las pruebas de abajo sigan contando desde lo de antes.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(),'couples/c1/casita/estado'),{pescaditos:hay+36},{merge:true});
+  });
   await ok('B guarda el teléfono en favoritas', updateDoc(doc(db('B'),T),{favorita:true}));
   await no('B no cambia otra cosa al guardar', updateDoc(doc(db('B'),T),{favorita:false,por:'B'}));
   // Chat del teléfono.
