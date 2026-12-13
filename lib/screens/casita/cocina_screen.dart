@@ -6,6 +6,7 @@ import '../../models/casita.dart';
 import '../../theme.dart';
 import '../../widgets/texto_doodle.dart';
 import 'cuarto.dart';
+import 'mercadito.dart';
 
 /// El lugar para cocinar: la despensa arriba, lo que pueden cocinar ahora y
 /// el menú completo de recetas en el menú ☰ (a la derecha).
@@ -23,7 +24,18 @@ class CocinaView extends StatelessWidget {
     this.onApagar,
     this.onAmasarPan,
     this.onHornearPan,
+    this.onMercado,
+    this.onPedirAntojo,
+    this.onQuitarAntojo,
   });
+
+  /// Comprar un ingrediente suelto en el mercadito. Devuelve true si se
+  /// pudo.
+  final Future<bool> Function(Ingrediente)? onMercado;
+
+  /// Pedirle a la pareja lo que se te antoja, o quitar el antojo.
+  final ValueChanged<Receta>? onPedirAntojo;
+  final VoidCallback? onQuitarAntojo;
 
   /// El pan desde cero: amasar la masa (con su minijuego) y, cuando crece,
   /// hornearla. Null si no se puede (por ejemplo, en las pruebas).
@@ -57,6 +69,15 @@ class CocinaView extends StatelessWidget {
 
   List<Receta> get _recetas =>
       Receta.values.where((r) => estado.disponible(r, ahora)).toList();
+
+  /// Compra en el mercadito todo lo que le falta a [receta], uno por uno.
+  Future<void> _comprarFalta(Receta receta) async {
+    for (final e in estado.faltan(receta).entries) {
+      for (var k = 0; k < e.value; k++) {
+        if (!await onMercado!(e.key)) return;
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +150,42 @@ class CocinaView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
+          if (estado.antojo case final a? when pareja != null) ...[
+            AntojoCard(
+              antojo: a,
+              mio: a.de == yo,
+              pareja: pareja!,
+              puedeCocinar: estado.puedeCocinar(a.receta) && olla == null,
+              ocupado: ocupado,
+              faltan: estado.faltan(a.receta),
+              onCocinar: () => onCocinar(a.receta),
+              onComprarFalta: onMercado == null
+                  ? null
+                  : () => _comprarFalta(a.receta),
+              onQuitar: onQuitarAntojo,
+            ),
+            const SizedBox(height: 12),
+          ] else if (pareja != null && onPedirAntojo != null) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const Key('pedir-antojo'),
+                onPressed: ocupado
+                    ? null
+                    : () async {
+                        final r = await elegirAntojo(
+                          context,
+                          recetas.where((r) => !r.horno).toList(),
+                          pareja!,
+                        );
+                        if (r != null) onPedirAntojo!(r);
+                      },
+                icon: const EmojiDoodle('🤤', size: 18),
+                label: const Text('Se me antoja…'),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (onAmasarPan != null) ...[
             PanCaseroCard(
               estado: estado,
@@ -141,7 +198,16 @@ class CocinaView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          _DespensaCard(estado: estado),
+          _DespensaCard(
+            estado: estado,
+            onMercado: onMercado == null
+                ? null
+                : () => abrirMercadito(
+                    context,
+                    estado: estado,
+                    onComprar: onMercado!,
+                  ),
+          ),
           const SizedBox(height: 16),
           Text(
             listas.isEmpty
@@ -156,8 +222,9 @@ class CocinaView extends StatelessWidget {
           const SizedBox(height: 6),
           if (listas.isEmpty)
             TextoDoodle(
-              'Recojan lo del huerto o reciban la caja del repartidor. '
-              'En el Menú ☰ ves qué le falta a cada receta.',
+              'Recojan lo del huerto, reciban la caja del repartidor o '
+              'compren lo que falta en el mercadito 🧺. En el Menú ☰ ves '
+              'qué le falta a cada receta.',
               style: const TextStyle(color: AppTheme.gris, fontSize: 13),
             ),
           for (final r in listas)
@@ -373,9 +440,12 @@ class MasaPainter extends CustomPainter {
 
 /// Todo lo que tienen guardado: lo del huerto y lo del repartidor.
 class _DespensaCard extends StatelessWidget {
-  const _DespensaCard({required this.estado});
+  const _DespensaCard({required this.estado, this.onMercado});
 
   final EstadoCasita estado;
+
+  /// Abre el mercadito (null si no se puede comprar).
+  final VoidCallback? onMercado;
 
   @override
   Widget build(BuildContext context) {
@@ -423,13 +493,26 @@ class _DespensaCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Despensa',
-            style: TextStyle(
-              color: AppTheme.azul,
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Despensa',
+                  style: TextStyle(
+                    color: AppTheme.azul,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              if (onMercado != null)
+                TextButton.icon(
+                  key: const Key('abrir-mercadito'),
+                  onPressed: onMercado,
+                  icon: const EmojiDoodle('🧺', size: 18),
+                  label: const Text('Mercadito'),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           grupo(

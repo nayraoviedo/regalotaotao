@@ -76,7 +76,8 @@ beforeEach(() => {
     "couples/c1/letters/l5": { from: "ana", to: "beto", cuando: "sea Qixi", fiesta: "qixi", avisarEn: null, openedAt: null },
     "couples/c1/casitaMovs/compra_sofa_azul": { uid: "ana", tipo: "compra", cantidad: -120, ref: "sofa_azul" },
     "couples/c1/casitaMovs/compra_cama_estrellas": { uid: "ana", tipo: "compra", cantidad: -150, ref: "cama_estrellas", regalo: true },
-    "couples/c1/casita/estado": { pescaditos: 400, propuesta: { id: "cuarto_jardin_1", cosa: "cuarto_jardin", de: "ana" }, cocinando: { id: "ramen_1", receta: "ramen", nombre: "ramen", de: "ana", en: 1 } },
+    "couples/c1/casita/estado": { pescaditos: 400, propuesta: { id: "cuarto_jardin_1", cosa: "cuarto_jardin", de: "ana" }, cocinando: { id: "ramen_1", receta: "ramen", nombre: "ramen", de: "ana", en: 1 }, antojo: { id: "sopaTomate_1", receta: "sopaTomate", nombre: "sopa de tomate", de: "ana", en: 1 } },
+    "couples/c1/casitaMovs/compra_lampara_oferta_2026-12-13": { uid: "ana", tipo: "compra", cantidad: -35, ref: "sofa_azul", oferta: true },
     "couples/c1/casitaMovs/pomodoro_a1": { uid: "ana", tipo: "pomodoro", cantidad: 10, ref: "a1" },
     "couples/c1/juegos/j1": { juego: "probable", por: "ana", terminada: false, preguntas: [1, 2, 3, 4, 5], respuestas: { ana: ["ana", "beto", "ana", "ana", "beto"] } },
     "couples/c1/dibujos/d1": { dibuja: "ana", palabra: "gato", clave: "gato", estado: "dibujando", mensajes: [] },
@@ -286,6 +287,19 @@ test("cocinar juntos: la pareja ayuda según la receta", async () => {
   assert.equal(sent.length, 1);
   assert.match(sent[0].notification.body, /^Ana está cocinando ramen\. Ayúdale a revolver/);
   assert.equal((await call({ kind: "olla", coupleId: "c1", docId: "estado" }, await idToken("beto"))).status, 403);
+});
+
+test("antojo: avisa a la pareja con el bonus", async () => {
+  assert.equal((await call({ kind: "antojo", coupleId: "c1", docId: "estado" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "antojo", coupleId: "c1", docId: "estado" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[0].notification.body,
+    "A Ana se le antoja sopa de tomate. Si lo cocinan juntos, ganan 15 pescaditos extra 🐟");
+});
+
+test("oferta del día: la compra lo dice", async () => {
+  assert.equal((await call({ kind: "compra", coupleId: "c1", docId: "compra_lampara_oferta_2026-12-13" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[0].notification.title, "🏷️ ¡Aprovecharon la oferta!");
+  assert.equal(sent[0].notification.body, "Ana compró el sofá azul para los gatitos con la oferta del día");
 });
 
 test("palabra del día: avisa al terminar y cuando terminan los dos", async () => {

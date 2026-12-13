@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, getDocs, updateDoc, writeBatch, collection, addDoc, serverTimestamp, deleteDoc, deleteField, query, where, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, updateDoc, writeBatch, collection, addDoc, serverTimestamp, deleteDoc, deleteField, query, where, Timestamp, arrayUnion } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-taotao', firestore: { rules: fs.readFileSync("../firestore.rules",'utf8'), host:'127.0.0.1', port:8080 } });
 const db = (u) => env.authenticatedContext(u).firestore();
@@ -457,6 +457,43 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
     await ok('pagan 60 y reciben la caja del repartidor', ganar('B','reparto_2026-11-23',{tipo:'reparto',cantidad:-60,ref:'2026-11-23'},hay-60,{reparto:'2026-11-23',despensa:{sal:4,leche:4,queso:5}}));
     await ok('B compra comida con id de compra repetible', ganar('B','compra_comida_gaseosa_cola_123',{tipo:'compra',cantidad:-15,ref:'comida_gaseosa_cola'},hay-75,{tenemos:['cuadro_corazon','sofa_azul','sofa_rosa','comida_gaseosa_cola'],comidas:{comida_gaseosa_cola:1}}));
     await no('la misma semana no se paga dos veces', ganar('A','reparto_2026-11-23',{tipo:'reparto',cantidad:-60,ref:'2026-11-23'},hay-120,{reparto:'2026-11-23'}));
+  }
+  {
+    // Mercadito, oferta del día y antojos.
+    const estado = async () => (await getDoc(doc(db('B'),'couples/c1/casita/estado'))).data();
+    const antes = (await estado()).pescaditos;
+    await env.withSecurityRulesDisabled(async (c) => {
+      await updateDoc(doc(c.firestore(),'couples/c1/casita/estado'),{pescaditos:antes+200});
+    });
+    let e = await estado();
+    let hay = e.pescaditos; const huevos = (e.despensa||{}).huevo||0;
+    await no('el mercadito no regala', ganar('B','mercado_huevo_1',{tipo:'mercado',cantidad:-1,ref:'huevo'},hay-1,{despensa:{huevo:huevos+1}}));
+    await no('lo comprado entra a la despensa', ganar('B','mercado_huevo_1',{tipo:'mercado',cantidad:-4,ref:'huevo'},hay-4));
+    await no('no se meten dos por el precio de uno', ganar('B','mercado_huevo_1',{tipo:'mercado',cantidad:-4,ref:'huevo'},hay-4,{despensa:{huevo:huevos+2}}));
+    await no('no se vende lo que no hay', ganar('B','mercado_oro_1',{tipo:'mercado',cantidad:-4,ref:'oro'},hay-4,{despensa:{oro:1}}));
+    await ok('B compra un huevo en el mercadito', ganar('B','mercado_huevo_1',{tipo:'mercado',cantidad:-4,ref:'huevo'},hay-4,{despensa:{huevo:huevos+1}}));
+    await ok('A compra un tomate (10)', ganar('A','mercado_tomate_2',{tipo:'mercado',cantidad:-10,ref:'tomate'},hay-14,{despensa:{tomate:((e.despensa||{}).tomate||0)+1}}));
+    hay -= 14;
+    // Oferta del día.
+    await no('la oferta del día no se marca sin comprar', setDoc(doc(db('A'),'couples/c1/casita/estado'),{oferta:'2026-12-13'},{merge:true}));
+    await ok('A compra la oferta del día', ganar('A','compra_lampara_estrella_oferta_2026-12-13',{tipo:'compra',cantidad:-30,ref:'lampara_estrella',oferta:true},hay-30,{oferta:'2026-12-13',tenemos:arrayUnion('lampara_estrella')}));
+    hay -= 30;
+    await no('la oferta de hoy no se compra dos veces', ganar('B','compra_lampara_estrella_oferta_2026-12-13',{tipo:'compra',cantidad:-30,ref:'lampara_estrella'},hay-30,{oferta:'2026-12-13'}));
+    // Antojos.
+    const antojo = {id:'sopaTomate_1',receta:'sopaTomate',nombre:'sopa de tomate',de:'A',en:1};
+    await no('no se pide un antojo a nombre de otro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo},{merge:true}));
+    await ok('A pide un antojo', setDoc(doc(db('A'),'couples/c1/casita/estado'),{antojo},{merge:true}));
+    await ok('B lo deja como está al cocinar otra cosa', setDoc(doc(db('B'),'couples/c1/casita/estado'),{cocinado:{receta:'ensalada',en:5}},{merge:true}));
+    await no('el bonus es por cocinar lo que se le antojaba', ganar('B','antojo_sopaTomate_1',{tipo:'antojo',cantidad:15,ref:'sopaTomate_1'},hay+15,{antojo:deleteField(),cocinado:{receta:'ensalada',en:6}}));
+    await no('el bonus es de 15', ganar('B','antojo_sopaTomate_1',{tipo:'antojo',cantidad:50,ref:'sopaTomate_1'},hay+50,{antojo:deleteField(),cocinado:{receta:'sopaTomate',en:6}}));
+    await no('el antojo se cierra al cobrarlo', ganar('B','antojo_sopaTomate_1',{tipo:'antojo',cantidad:15,ref:'sopaTomate_1'},hay+15,{cocinado:{receta:'sopaTomate',en:6}}));
+    await ok('cocinan juntos el antojo y ganan 15', ganar('B','antojo_sopaTomate_1',{tipo:'antojo',cantidad:15,ref:'sopaTomate_1'},hay+15,{antojo:deleteField(),cocinado:{receta:'sopaTomate',en:6}}));
+    hay += 15;
+    await no('un antojo cumplido no se cobra dos veces', ganar('A','antojo_sopaTomate_1',{tipo:'antojo',cantidad:15,ref:'sopaTomate_1'},hay+15,{cocinado:{receta:'sopaTomate',en:7}}));
+    await env.withSecurityRulesDisabled(async (c) => {
+      await updateDoc(doc(c.firestore(),'couples/c1/casita/estado'),{pescaditos:antes});
+    });
+    await ok('B pide otro antojo y lo quita', setDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo:{...antojo,id:'x_2',de:'B'}},{merge:true}).then(()=>updateDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo:deleteField()})));
   }
   await no('la semana del repartidor es un texto', setDoc(doc(db('A'),'couples/c1/casita/estado'),{reparto:20261123},{merge:true}));
   await no('C no recibe la caja de otra pareja', setDoc(doc(db('C'),'couples/c1/casita/estado'),{reparto:'2026-11-23'},{merge:true}));

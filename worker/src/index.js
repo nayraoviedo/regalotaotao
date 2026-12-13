@@ -637,8 +637,8 @@ const KINDS = {
       d.regalo === true
         ? { title: "🎁 Un regalo sorpresa", body: `${name} te dejó un regalo envuelto en la casita. ¡Ábrelo!` }
         : {
-            title: "🏠 Algo nuevo en la casita",
-            body: `${name} compró ${NOMBRES_CASITA[d.ref] || "algo"} para los gatitos`,
+            title: d.oferta === true ? "🏷️ ¡Aprovecharon la oferta!" : "🏠 Algo nuevo en la casita",
+            body: `${name} compró ${NOMBRES_CASITA[d.ref] || "algo"} para los gatitos${d.oferta === true ? " con la oferta del día" : ""}`,
           },
   },
   // Compra grande que espera la aprobación de la pareja (casita/estado).
@@ -660,6 +660,17 @@ const KINDS = {
     message: (name, d) => ({
       title: "🍳 ¡A cocinar juntos!",
       body: `${name} está cocinando ${d.cocinando.nombre || "algo rico"}. Ayúdale a ${pasoCocina(d.cocinando.receta)} para que salga 🍳`,
+    }),
+  },
+  // Antojo: uno le pide un plato a la pareja; si lo cocinan juntos ganan
+  // pescaditos extra.
+  antojo: {
+    collection: "casita",
+    check: (d, uid) => d.antojo?.de === uid,
+    dedupeKey: (d) => `antojo_${d.antojo.id}`,
+    message: (name, d) => ({
+      title: "🤤 Un antojo",
+      body: `A ${name} se le antoja ${d.antojo.nombre || "algo rico"}. Si lo cocinan juntos, ganan 15 pescaditos extra 🐟`,
     }),
   },
   // Juegos de pareja: al empezar una partida le toca a la pareja; cuando

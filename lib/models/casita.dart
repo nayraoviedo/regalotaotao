@@ -3034,6 +3034,8 @@ class EstadoCasita {
     this.libro = const {},
     this.pan,
     this.maceta = Maceta.nueva,
+    this.antojo,
+    this.oferta,
   });
 
   static const vacio = EstadoCasita();
@@ -3044,6 +3046,12 @@ class EstadoCasita {
 
   /// La maceta que crece cuando la riegan los dos en la semana.
   final Maceta maceta;
+
+  /// Lo que a uno se le antojó y le pidió a la pareja (null si nada).
+  final Antojo? antojo;
+
+  /// El día (hora universal) en que ya aprovecharon la oferta de la tienda.
+  final String? oferta;
 
   /// Monedero compartido de la pareja.
   final int pescaditos;
@@ -3406,6 +3414,8 @@ class EstadoCasita {
       olla: Olla.fromMap(d['cocinando']),
       pan: PanCasero.fromMap(d['pan']),
       maceta: Maceta.fromMap(d['maceta']),
+      antojo: Antojo.fromMap(d['antojo']),
+      oferta: d['oferta'] as String?,
       libro: {
         for (final e in ((d['libro'] as Map?) ?? const {}).entries)
           if (Receta.values.asNameMap()[e.key] case final r?)
@@ -3849,6 +3859,8 @@ class Movimiento {
   static const compra = 'compra';
   static const carta = 'carta';
   static const reparto = 'reparto';
+  static const mercado = 'mercado';
+  static const antojo = 'antojo';
 
   final String id;
   final String tipo;
@@ -3897,6 +3909,11 @@ class Movimiento {
     },
     carta => 'mandó una carta sorpresa',
     reparto => 'le pagó al repartidor la caja de la semana',
+    mercado => switch (Ingrediente.values.asNameMap()[ref]) {
+      final i? => 'compró ${i.uno} en el mercadito',
+      null => 'compró algo en el mercadito',
+    },
+    antojo => 'cumplieron un antojo cocinando juntos (bonus)',
     _ => '',
   };
 }
@@ -4006,6 +4023,49 @@ class PaseoBebe {
 
 /// Algo en la olla: uno de los dos empezó a cocinar [receta] y falta que el
 /// otro le ayude picando para que salga (`casita/estado.cocinando`).
+/// Un antojo: uno le pide a la pareja un plato ("se me antoja sopa de
+/// tomate"). Si lo cocinan juntos, ganan [bonus] pescaditos extra.
+class Antojo {
+  const Antojo({
+    required this.id,
+    required this.receta,
+    required this.de,
+    required this.en,
+  });
+
+  /// Los pescaditos extra al cumplirlo.
+  static const bonus = 15;
+
+  final String id;
+  final Receta receta;
+
+  /// uid de quien tiene el antojo.
+  final String de;
+
+  /// Cuándo lo pidió (milisegundos).
+  final int en;
+
+  Map<String, Object> datos() => {
+    'id': id,
+    'receta': receta.name,
+    'nombre': receta.nombre,
+    'de': de,
+    'en': en,
+  };
+
+  static Antojo? fromMap(Object? m) => switch (m) {
+    {
+      'id': final String id,
+      'receta': final String r,
+      'de': final String de,
+      'en': final num en,
+    }
+        when Receta.values.asNameMap()[r] != null =>
+      Antojo(id: id, receta: Receta.values.byName(r), de: de, en: en.toInt()),
+    _ => null,
+  };
+}
+
 class Olla {
   const Olla({
     required this.id,

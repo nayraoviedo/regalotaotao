@@ -29,6 +29,7 @@ enum NotifyKind {
   capsula,
   saludo,
   olla,
+  antojo,
   capitulo,
   ruleta,
   plan,

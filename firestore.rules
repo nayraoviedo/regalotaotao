@@ -1495,7 +1495,7 @@ service cloud.firestore {
                          'ropa', 'ropaDueno', 'topes', 'foto', 'fotoJpg', 'regalos', 'meta', 'ahorrado',
                          'aportes', 'propuesta', 'pushSentFor', 'bebes', 'sembrado',
                          'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro',
-                         'pan', 'avisarPan', 'maceta'])
+                         'pan', 'avisarPan', 'maceta', 'antojo', 'oferta'])
           // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
           // qué gatito pertenece cada prenda nueva ({gorrito: naranja}).
           && request.resource.data.get('comidas', {}) is map
@@ -1525,6 +1525,20 @@ service cloud.firestore {
               || request.resource.data.avisarPan is timestamp)
           // La maceta que crece si la riegan los dos: {etapa, semana, regaron}.
           && request.resource.data.get('maceta', {}) is map
+          // Lo que a uno se le antoja ({id, receta, nombre, de, en}): solo lo
+          // pide uno de los dos, a su nombre.
+          && (!('antojo' in request.resource.data)
+              || request.resource.data.antojo == antes('antojo', null)
+              || (request.resource.data.antojo is map
+                  && request.resource.data.antojo.de == me()
+                  && request.resource.data.antojo.id is string
+                  && request.resource.data.antojo.receta is string))
+          // El día (hora universal) en que aprovecharon la oferta de la
+          // tienda: solo cambia al comprarla (compra_{cosa}_oferta_{día}).
+          && request.resource.data.get('oferta', '') is string
+          && (request.resource.data.get('oferta', '') == antes('oferta', '')
+              || request.resource.data.get('ultimoMov', '')
+                   .matches('compra_.+_oferta_' + request.resource.data.oferta))
           // La semana (su lunes, yyyy-MM-dd) en que recibieron la caja del
           // repartidor con lo básico.
           && request.resource.data.get('reparto', '') is string
@@ -1705,7 +1719,7 @@ service cloud.firestore {
           return d.tipo == 'compra'
             && d.ref is string
             && (movId == 'compra_' + d.ref
-                || movId.matches('compra_' + d.ref + '_[A-Za-z0-9_]+'))
+                || movId.matches('compra_' + d.ref + '_[A-Za-z0-9_-]+'))
             && d.cantidad is int && d.cantidad < 0
             // Cada uno compra lo que quiere; pedirle el sí a la pareja es
             // opcional (lo decide quien compra en la app).
@@ -1722,6 +1736,41 @@ service cloud.firestore {
             && d.cantidad == -60
             && getAfter(estadoPath()).data.get('reparto', '') == d.ref;
         }
+        // El mercadito: un ingrediente suelto, a su precio, que entra a la
+        // despensa en la misma escritura. Los precios son los de
+        // lib/models/mercadito.dart.
+        function preciosMercado() {
+          return {'sal': 4, 'leche': 4, 'huevo': 4, 'azucar': 4, 'canela': 4,
+                  'queso': 6, 'mantequilla': 6, 'chocolate': 6, 'miel': 6, 'miso': 6,
+                  'carne': 8, 'pollo': 8, 'pescado': 8, 'cuy': 8,
+                  'tomate': 10, 'choclo': 10, 'zanahoria': 10, 'fresa': 10,
+                  'lechuga': 10, 'calabaza': 10, 'papa': 10, 'arveja': 10,
+                  'cebolla': 10, 'sandia': 10, 'quinua': 10, 'arandano': 10,
+                  'trigo': 10, 'albahaca': 10, 'pimiento': 10, 'arroz': 10,
+                  'ajo': 10, 'palta': 10, 'berenjena': 10};
+        }
+        function mercado(d) {
+          return d.tipo == 'mercado'
+            && d.ref is string && d.ref in preciosMercado()
+            && movId.matches('mercado_' + d.ref + '_[0-9]+')
+            && d.cantidad is int && d.cantidad + preciosMercado()[d.ref] == 0
+            && getAfter(estadoPath()).data.get('despensa', {}).get(d.ref, 0)
+                 == get(estadoPath()).data.get('despensa', {}).get(d.ref, 0) + 1;
+        }
+        // Cumplir un antojo cocinando juntos: 15, una vez por antojo. El
+        // antojo se cierra y lo cocinado es la receta del antojo.
+        function antojo(d) {
+          let a = get(estadoPath()).data.get('antojo', {});
+          let despues = getAfter(estadoPath()).data;
+          return d.tipo == 'antojo'
+            && d.cantidad == 15
+            && d.ref is string && a.get('id', '') == d.ref
+            && movId == 'antojo_' + d.ref
+            && despues.get('antojo', null) == null
+            && despues.get('cocinado', {}).get('receta', '') == a.receta
+            && despues.get('cocinado', {}).get('en', 0)
+                 != get(estadoPath()).data.get('cocinado', {}).get('en', 0);
+        }
         function carta(d) {
           let c = getAfter(/databases/$(database)/documents/couples/$(coupleId)/letters/$(d.ref));
           return d.tipo == 'carta'
@@ -1737,7 +1786,8 @@ service cloud.firestore {
           && request.resource.data.creadoEn == request.time
           && getAfter(estadoPath()).data.get('ultimoMov', null) == movId
           && (ganancia(request.resource.data) || compra(request.resource.data)
-              || carta(request.resource.data) || reparto(request.resource.data));
+              || carta(request.resource.data) || reparto(request.resource.data)
+              || mercado(request.resource.data) || antojo(request.resource.data));
         // Nadie los cambia ni los borra (el Worker marca el aviso con su
         // propia cuenta de servicio).
         allow update, delete: if false;

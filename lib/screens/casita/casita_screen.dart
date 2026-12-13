@@ -17,6 +17,8 @@ import 'paso_cocina.dart';
 import 'album_screen.dart';
 import 'carino.dart';
 import 'cuarto.dart';
+import 'mercadito.dart';
+import '../../models/mercadito.dart';
 import '../../widgets/doodle.dart';
 import '../notes/cartas/carta_screen.dart';
 import '../notes/cartas/carta_sorpresa.dart';
@@ -97,6 +99,18 @@ class CasitaScreen extends StatelessWidget {
           onPicar: () => servicio.picar(coupleId, me.uid),
           onApagarOlla: () => servicio.apagarOlla(coupleId),
           onRecibirReparto: () => servicio.recibirReparto(coupleId, me.uid),
+          onMercado: (i) => servicio.comprarEnMercado(coupleId, me.uid, i),
+          onPedirAntojo: partner == null
+              ? null
+              : (receta) => servicio.pedirAntojo(coupleId, me.uid, receta),
+          onQuitarAntojo: () => servicio.quitarAntojo(coupleId),
+          onComprarOferta: (cosa, gatito, dia) => servicio.comprar(
+            coupleId,
+            me.uid,
+            cosa,
+            gatito: gatito,
+            oferta: dia,
+          ),
           onAmasarPan: () => servicio.amasarPan(coupleId, me.uid),
           onHornearPan: () => servicio.hornearPan(coupleId, me.uid),
           onRegar: () =>
@@ -163,6 +177,10 @@ class CasitaView extends StatefulWidget {
     this.onPicar,
     this.onApagarOlla,
     this.onRecibirReparto,
+    this.onMercado,
+    this.onPedirAntojo,
+    this.onQuitarAntojo,
+    this.onComprarOferta,
     this.categoriaInicial,
     this.cuartoInicial,
     this.inicioPareja,
@@ -241,6 +259,17 @@ class CasitaView extends StatefulWidget {
 
   /// Abrir el álbum de fotos de la pared.
   final VoidCallback? onAlbum;
+
+  /// Comprar un ingrediente suelto en el mercadito de la cocina.
+  final Future<void> Function(Ingrediente ingrediente)? onMercado;
+
+  /// Pedirle a la pareja un plato que se te antoja, o quitar el antojo.
+  final Future<void> Function(Receta receta)? onPedirAntojo;
+  final Future<void> Function()? onQuitarAntojo;
+
+  /// Comprar la oferta del día (con descuento) del día [dia].
+  final Future<void> Function(Cosa cosa, String? gatito, String dia)?
+  onComprarOferta;
 
   /// Categoría elegida al abrir (ver [_CasitaViewState._categoriasDe]).
   final String? categoriaInicial;
@@ -684,17 +713,97 @@ class _CasitaViewState extends State<CasitaView> {
       widget.partner?.name ?? 'Tu pareja',
     );
     if (!hecho || !mounted) return;
+    final eraAntojo = _estado.antojo?.receta == olla.receta;
     setState(() => _ocupado = true);
     try {
       final r = await widget.onPicar!();
       _aviso(
-        r != null
-            ? '¡Listo! Cocinaron juntos ${r.nombre} y quedó '
-                  'anotado en su libro de recetas.'
-            : 'La olla ya no estaba esperando o no alcanzó la despensa.',
+        r == null
+            ? 'La olla ya no estaba esperando o no alcanzó la despensa.'
+            : eraAntojo
+            ? '¡Cumplieron el antojo! Cocinaron juntos ${r.nombre} y ganaron '
+                  '${Antojo.bonus} pescaditos extra 🐟'
+            : '¡Listo! Cocinaron juntos ${r.nombre} y quedó '
+                  'anotado en su libro de recetas.',
       );
     } catch (_) {
       _aviso('No se pudo ${paso.verbo}. Prueba otra vez.');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  /// Compra un ingrediente en el mercadito. Devuelve true si se pudo.
+  Future<bool> _comprarEnMercado(Ingrediente i) async {
+    try {
+      await widget.onMercado!(i);
+      return true;
+    } on SinPescaditos catch (e) {
+      _aviso('Les faltan ${e.faltan} pescaditos');
+    } catch (_) {
+      _aviso('No se pudo comprar. Prueba otra vez.');
+    }
+    return false;
+  }
+
+  Future<void> _pedirAntojo(Receta receta) async {
+    try {
+      await widget.onPedirAntojo!(receta);
+      _aviso(
+        'Le contamos a ${widget.partner?.name ?? 'tu pareja'} que se te '
+        'antoja ${receta.nombre} 🤤',
+      );
+    } catch (_) {
+      _aviso('No se pudo guardar el antojo. Prueba otra vez.');
+    }
+  }
+
+  Future<void> _quitarAntojo() async {
+    try {
+      await widget.onQuitarAntojo!();
+    } catch (_) {
+      _aviso('No se pudo quitar. Prueba otra vez.');
+    }
+  }
+
+  /// La oferta del día: se compra con descuento, una vez al día.
+  Future<void> _comprarOferta(Cosa cosa, String dia) async {
+    final precio = OfertaDelDia.precio(cosa);
+    if (_estado.libres < precio) {
+      _aviso('Les faltan ${precio - _estado.libres} pescaditos');
+      return;
+    }
+    final (mio, _) = Gatito.dePareja(widget.me, widget.partner);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('¿Comprar ${cosa.nombre}?'),
+        content: Text(
+          'Hoy está en oferta: $precio pescaditos en vez de '
+          '${cosa.precio}.${cosa.esRopa ? ' Es para tu gatito.' : ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Ahora no'),
+          ),
+          FilledButton(
+            key: const Key('oferta-si'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Comprar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _ocupado = true);
+    try {
+      await widget.onComprarOferta!(cosa, cosa.esRopa ? mio.id : null, dia);
+      _aviso('¡${cosa.nombre} ya es suyo, con descuento! 🏷️');
+    } on SinPescaditos catch (e) {
+      _aviso('Les faltan ${e.faltan} pescaditos');
+    } catch (_) {
+      _aviso('No se pudo comprar, intenta otra vez');
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }
@@ -1579,6 +1688,9 @@ class _CasitaViewState extends State<CasitaView> {
           onApagar: widget.onApagarOlla == null ? null : _apagarOlla,
           onAmasarPan: widget.onAmasarPan == null ? null : _amasarPan,
           onHornearPan: widget.onHornearPan == null ? null : _hornearPan,
+          onMercado: widget.onMercado == null ? null : _comprarEnMercado,
+          onPedirAntojo: widget.onPedirAntojo == null ? null : _pedirAntojo,
+          onQuitarAntojo: widget.onQuitarAntojo == null ? null : _quitarAntojo,
         ),
       );
     }
@@ -1836,6 +1948,26 @@ class _CasitaViewState extends State<CasitaView> {
             ),
             const SizedBox(height: 10),
           ],
+          if (widget.onComprarOferta != null)
+            if (OfertaDelDia.dia(_hoy) case final dia)
+              if (OfertaDelDia.de(dia, _estado, hoy: _hoy)
+                  case final oferta?) ...[
+                OfertaDelDiaCard(
+                  cosa: oferta,
+                  yaLaCompraron: _estado.oferta == dia,
+                  alcanza:
+                      !_ocupado &&
+                      _estado.libres >= OfertaDelDia.precio(oferta),
+                  dibujo: oferta.esEspecial
+                      ? VistaEspecial(oferta)
+                      : RecorteCasita(
+                          capas: _capasDe(oferta),
+                          zona: _zonaDe(oferta),
+                        ),
+                  onComprar: () => _comprarOferta(oferta, dia),
+                ),
+                const SizedBox(height: 10),
+              ],
           _Categorias(
             categorias: [
               for (final c in _categoriasDe(_cuarto)) (c, _nombreCat(c)),
