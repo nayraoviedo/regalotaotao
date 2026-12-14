@@ -96,6 +96,12 @@ class _JuegosScreenState extends State<JuegosScreen> {
         partner: widget.partner,
         juego: juego,
         usadas: usadas,
+        // Las de las últimas 3 partidas de este juego (las más nuevas
+        // primero), para que no se repitan seguidas.
+        recientes: {
+          for (final p in recientes.where((p) => p.juego == juego).take(3))
+            ...p.preguntas,
+        },
       ),
     );
   }

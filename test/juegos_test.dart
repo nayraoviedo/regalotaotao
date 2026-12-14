@@ -46,6 +46,32 @@ void main() {
       expect(Juegos.elegir(Juego.adivina, todas).toSet().length, 5);
     });
 
+    test('las de las últimas partidas no salen seguidas aunque el mazo vuelva a empezar', () {
+      final recientes = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+      for (var semilla = 0; semilla < 20; semilla++) {
+        final p = Juegos.elegir(
+          Juego.probable,
+          const {},
+          math.Random(semilla),
+          recientes,
+        );
+        expect(p.where(recientes.contains), isEmpty);
+      }
+    });
+
+    test('hay muchas preguntas y ninguna repetida', () {
+      expect(Juegos.probables.length, greaterThanOrEqualTo(190));
+      expect(Juegos.adivinanzas.length, greaterThanOrEqualTo(150));
+      expect(
+        Juegos.probables.map((e) => e.toLowerCase()).toSet().length,
+        Juegos.probables.length,
+      );
+      expect(
+        Juegos.adivinanzas.map((e) => e.tema.toLowerCase()).toSet().length,
+        Juegos.adivinanzas.length,
+      );
+    });
+
     test('las adivinanzas tienen entre 2 y 4 opciones', () {
       for (final a in Juegos.adivinanzas) {
         expect(a.opciones.length, inInclusiveRange(2, 4), reason: a.tema);

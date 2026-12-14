@@ -2962,6 +2962,47 @@ class Catalogo {
       lugar: Lugar.ventana,
       fiesta: Festividad.navidad,
     ),
+    // Más cosas para la tienda (generar_tienda_mas.py).
+    Cosa(
+      'alfombra_estrellas',
+      'Alfombra de estrellas',
+      80,
+      lugar: Lugar.alfombra,
+    ),
+    Cosa('alfombra_menta', 'Alfombra menta', 50, lugar: Lugar.alfombra),
+    Cosa(
+      'alfombra_rayas_amarilla',
+      'Alfombra a rayas amarillas',
+      50,
+      lugar: Lugar.alfombra,
+    ),
+    Cosa('sofa_durazno', 'Sofá durazno', 160, lugar: Lugar.sofa),
+    Cosa(
+      'pared_rayas_amarillas',
+      'Pared de rayas amarillas',
+      80,
+      lugar: Lugar.pared,
+    ),
+    Cosa('mesa_durazno', 'Mesa durazno', 90, lugar: Lugar.mesa),
+    Cosa('mesa_verde', 'Mesa verde', 90, lugar: Lugar.mesa),
+    Cosa('repisa_frutas', 'Repisa con frutero', 60, lugar: Lugar.repisa),
+    Cosa('piso_cocina_menta', 'Piso menta', 70, lugar: Lugar.pisoCocina),
+    Cosa('cama_durazno', 'Cama durazno', 220, lugar: Lugar.cama),
+    Cosa('cama_marino', 'Cama azul marino', 240, lugar: Lugar.cama),
+    Cosa('ropero_amarillo', 'Ropero amarillo', 180, lugar: Lugar.ropero),
+    Cosa('ropero_celeste', 'Ropero celeste', 180, lugar: Lugar.ropero),
+    Cosa('cuadro_sol', 'Cuadro del sol', 60, lugar: Lugar.cuadroCama),
+    Cosa(
+      'cuadro_corazones',
+      'Cuadro de corazones',
+      70,
+      lugar: Lugar.cuadroCama,
+    ),
+    Cosa('tina_celeste', 'Tina celeste', 200, lugar: Lugar.tina),
+    Cosa('toallas_colores', 'Toallas de colores', 35, lugar: Lugar.toallero),
+    Cosa('tapete_estrellas', 'Tapete de estrellas', 45, lugar: Lugar.tapete),
+    Cosa('camita_amarilla', 'Camita cojín amarilla', 60, lugar: Lugar.camita),
+    Cosa('camita_menta', 'Camita cojín menta', 60, lugar: Lugar.camita),
   ];
 
   static Cosa? porId(String? id) {

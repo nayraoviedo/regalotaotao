@@ -124,6 +124,86 @@ class TogetherService {
     '¿Cuál sería el nombre de nuestra banda si tuviéramos una?',
     '¿Qué te gustaría que hagamos para celebrar un logro tuyo?',
     '¿Qué pregunta te gustaría que te hiciera ahora mismo?',
+    '¿Qué fue lo más difícil de tu día y cómo te sientes ahora?',
+    '¿Qué canción escuchaste hoy que te gustaría compartir conmigo?',
+    '¿Qué te gustaría que te prepare la próxima vez que nos veamos?',
+    '¿Qué cosa de tu infancia te gustaría que nuestros gatitos tuvieran?',
+    '¿Qué olor te transporta a un recuerdo bonito?',
+    '¿Qué nombre le pondríamos a un tercer gatito?',
+    '¿Qué es algo que te gustaría que hagamos más seguido?',
+    '¿Qué cosa te gustaría que te enseñe?',
+    '¿Qué te gustaría aprender de mí?',
+    '¿En qué te pareces a tu mamá o a tu papá?',
+    '¿Qué consejo le darías a tu yo de hace cinco años?',
+    '¿Qué te hace sentir valiente?',
+    '¿Qué cosa pequeña te alegró hoy?',
+    '¿Qué sueño tuviste últimamente que recuerdes?',
+    '¿Qué cosa te gustaría que dejemos de hacer?',
+    '¿Qué te gustaría que hagamos el próximo día festivo?',
+    '¿Qué comida te recuerda a tu casa?',
+    '¿Qué cosa nueva descubriste esta semana?',
+    '¿Qué te gustaría que te diga cuando te sientes inseguro o insegura?',
+    '¿Qué parte de nuestra historia contarías en una película?',
+    '¿Qué cosa te da curiosidad de mí?',
+    '¿Qué te gustaría que hiciéramos si tuviéramos un día de lluvia juntos?',
+    '¿Qué te gustaría escribir en una carta para abrir dentro de un año?',
+    '¿Qué cosa te gustaría que celebremos este mes?',
+    '¿Qué lugar de tu casa es tu favorito y por qué?',
+    '¿Qué cosa te hace sentir orgullo de ti?',
+    '¿Qué palabra te gustaría que te diga más?',
+    '¿Qué te hizo pensar en mí hoy?',
+    '¿Qué recuerdo tuyo te gustaría que yo hubiera vivido contigo?',
+    '¿Qué cosa te gustaría cambiar de tu semana?',
+    '¿Qué te gustaría que hagamos el día que nos volvamos a ver?',
+    '¿Qué cosa te da paz?',
+    '¿Qué amigo o amiga tuya quieres que conozca mejor?',
+    '¿Qué te gustaría que hagamos para cuidarnos más?',
+    '¿Qué te gustaría que te regale sin ninguna razón especial?',
+    '¿Qué película de tu infancia te gustaría ver conmigo?',
+    '¿Qué cosa te sale mejor de lo que la gente cree?',
+    '¿Qué cosa mía te hace reír aunque no quieras?',
+    '¿Qué tres palabras usarías para describirme hoy?',
+    '¿Qué te gustaría que hagamos con nuestros pescaditos de la casita?',
+    '¿Qué cosa te gustaría que aprendamos a cocinar juntos?',
+    '¿Qué te pone nervioso o nerviosa de nuestro futuro, y qué te ilusiona?',
+    '¿Qué estrella, planeta o lugar del cielo te gustaría visitar?',
+    '¿Qué momento del día te gustaría pasar siempre conmigo?',
+    '¿Qué cosa te gustaría que hagamos por primera vez juntos?',
+    '¿Qué te gustaría que te recuerde cuando tengas un mal día?',
+    '¿Qué personaje de dibujos animados se parece a mí?',
+    '¿Qué cosa te hace sentir que somos un equipo?',
+    '¿Qué te gustaría que hagamos en una noche sin dormir?',
+    '¿Qué cosa te gustaría guardar en nuestra cápsula del tiempo?',
+    '¿Qué te gustaría que hagamos el día de nuestro próximo encuentro?',
+    '¿Qué cosa te gustaría que yo supiera de tu día de hoy?',
+    '¿Qué es lo que más agradeces de esta semana?',
+    '¿Qué cosa te costó aprender pero valió la pena?',
+    '¿Qué cosa de nuestra casita te gustaría tener en la vida real?',
+    '¿Qué emoción sentiste más hoy?',
+    '¿Qué cosa te gustaría que te pregunte sobre tu familia?',
+    '¿Qué cosa harías si fueras invisible por un día?',
+    '¿Qué te gustaría que hagamos para el cumpleaños de uno de los gatitos?',
+    '¿Qué cosa te gustaría hacer en tu próximo día libre?',
+    '¿Qué te gustaría que nuestros amigos digan de nosotros?',
+    '¿Qué viaje largo te gustaría hacer conmigo algún día?',
+    '¿Qué cosa te gusta de cómo me hablas?',
+    '¿Qué recuerdo de este año quieres que no olvidemos?',
+    '¿Qué cosa te hizo sentir querido o querida esta semana?',
+    '¿Qué cosa te gustaría que hagamos distinto la próxima vez que discutamos?',
+    '¿Qué cosa te inspira?',
+    '¿Qué te gustaría que hagamos una mañana de domingo?',
+    '¿Qué foto te gustaría que nos tomemos algún día?',
+    '¿Qué cosa te gustaría que yo te cuente más?',
+    '¿Qué te gustaría que pongamos en nuestra lista de cosas por hacer juntos?',
+    '¿Qué cosa te gustaría decirle a mi gatito?',
+    '¿Qué lugar de tu ciudad te gustaría mostrarme primero?',
+    '¿Qué te hace sentir libre?',
+    '¿Qué es algo que no te dije y te gustaría que te diga?',
+    '¿Qué cosa te gustaría que hiciéramos para nuestro próximo mes juntos?',
+    '¿Qué canción te gustaría que bailemos en nuestra boda o en una fiesta?',
+    '¿Qué cosa de hoy te gustaría repetir mañana?',
+    '¿Qué te gustaría que te diga al despertar?',
+    '¿Qué te imaginas que estaremos haciendo dentro de un año?',
   ];
 
   static String todayKey([DateTime? now]) {
@@ -269,8 +349,18 @@ class TogetherService {
         if (!ya.contains(i)) i,
     ];
     if (libres.isEmpty) {
+      // Mazo nuevo: las de la última semana quedan fuera por ahora, así no
+      // se repite una pregunta de hace pocos días.
+      final ultimas = {
+        for (final u in usadas.reversed.take(7))
+          if (u >= 0 && u < total) u,
+      };
       ya.clear();
-      libres = List.generate(total, (i) => i);
+      libres = [
+        for (var i = 0; i < total; i++)
+          if (!ultimas.contains(i)) i,
+      ];
+      if (libres.isEmpty) libres = List.generate(total, (i) => i);
     }
     final card = libres[random.nextInt(libres.length)];
     return (card, [...ya, card]);
