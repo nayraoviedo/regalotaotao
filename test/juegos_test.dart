@@ -60,8 +60,8 @@ void main() {
     });
 
     test('hay muchas preguntas y ninguna repetida', () {
-      expect(Juegos.probables.length, greaterThanOrEqualTo(190));
-      expect(Juegos.adivinanzas.length, greaterThanOrEqualTo(150));
+      expect(Juegos.probables.length, greaterThanOrEqualTo(340));
+      expect(Juegos.adivinanzas.length, greaterThanOrEqualTo(300));
       expect(
         Juegos.probables.map((e) => e.toLowerCase()).toSet().length,
         Juegos.probables.length,
