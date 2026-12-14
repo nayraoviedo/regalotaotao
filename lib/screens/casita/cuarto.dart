@@ -102,6 +102,9 @@ class CuartoCasita extends StatelessWidget {
               atras: a == Casita.bebesAtras,
               bebes: estado.bebesEn(cuarto, ahora),
               nombres: estado.nombres,
+              accesorios: {
+                for (final b in estado.bebes) b.id: estado.accesoriosDe(b),
+              },
               tick: tick,
               durmiendo: a == Casita.bebesDurmiendo,
               onBebe: onBebe,
@@ -228,10 +231,14 @@ class BebesPaseando extends StatelessWidget {
     required this.bebes,
     required this.tick,
     this.nombres = const {},
+    this.accesorios = const {},
     this.durmiendo = false,
     this.atras = false,
     this.onBebe,
   });
+
+  /// Lo que lleva puesto cada bebé (por id: `bebe_calico`).
+  final Map<String, List<Cosa>> accesorios;
 
   /// Solo los que van detrás de los gatitos grandes (si no, los de
   /// adelante).
@@ -283,12 +290,22 @@ class BebesPaseando extends StatelessWidget {
           onTap: onBebe == null ? null : () => onBebe!(b),
           child: Transform.flip(
             flipX: p.izquierda,
-            child: Image.asset(
-              Casita.asset('${b.id}_$cuadro'),
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.none,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                for (final a in [
+                  Casita.asset('${b.id}_$cuadro'),
+                  for (final c in accesorios[b.id] ?? const <Cosa>[])
+                    c.assetBebe(cuadro),
+                ])
+                  Image.asset(
+                    a,
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.none,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+              ],
             ),
           ),
         ),

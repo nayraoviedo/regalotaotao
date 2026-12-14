@@ -53,7 +53,7 @@ abstract final class OfertaDelDia {
   /// cuartos, que se abren, ni lo muy barato).
   static List<Cosa> get candidatas => [
     for (final c in Catalogo.cosas)
-      if (c.precio >= 20 && !c.esCuarto) c,
+      if (c.precio >= 20 && !c.esCuarto && !c.paraBebe) c,
   ];
 
   /// El precio con descuento, redondeado a 5.

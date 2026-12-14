@@ -326,7 +326,7 @@ class _CasitaViewState extends State<CasitaView> {
     _catRopita => 'Accesorios',
     _catEpoca => 'De época',
     _catEspecial => '✨ Especiales',
-    _catBebes => '🐾 Adoptar',
+    _catBebes => '🐾 Bebés',
     _catSemillas => '🌱 Semillas',
     _ => Lugar.deId(cat)?.nombre ?? cat,
   };
@@ -350,7 +350,11 @@ class _CasitaViewState extends State<CasitaView> {
       ),
       _catEpoca => Catalogo.ropa.where((c) => c.deEpoca),
       _catEspecial => Catalogo.especiales,
-      _catBebes => Catalogo.bebes,
+      // Los accesorios de bebé, cuando ya adoptaron alguno.
+      _catBebes => [
+        ...Catalogo.bebes,
+        if (_estado.bebes.isNotEmpty) ...Catalogo.ropaBebe,
+      ],
       _catSemillas => _semillasDe(_cuarto),
       // Las semillas van en su propia vitrina.
       _ => Catalogo.de(Lugar.deId(cat)!).where((c) => !c.semilla),
@@ -922,6 +926,14 @@ class _CasitaViewState extends State<CasitaView> {
 
   String _nombreGatito(String g) => 'el gatito de ${_duenos[g] ?? ''}';
 
+  /// "el gatito de nayra", o el nombre del bebé ("Mochi").
+  String _quienLoLleva(String g) {
+    if (!g.startsWith('bebe_')) return _nombreGatito(g);
+    final bebe = Catalogo.porId(g);
+    if (bebe == null) return 'el bebé';
+    return _estado.nombreDe(bebe) ?? 'el ${bebe.nombre.toLowerCase()}';
+  }
+
   String _nombreDe(String uid) => uid == widget.me.uid
       ? widget.me.name
       : (widget.partner?.name ?? 'Tu pareja');
@@ -1055,7 +1067,12 @@ class _CasitaViewState extends State<CasitaView> {
         ' Reemplaza a ${m.nombre}; lo ahorrado se queda.',
       _ => '',
     };
-    String? gatito = cosa.esRopa ? mio.id : null;
+    final bebes = _estado.quienesPuedenUsar(cosa);
+    String? gatito = cosa.paraBebe
+        ? bebes.firstOrNull
+        : cosa.esRopa
+        ? mio.id
+        : null;
     var modo = _ModoCompra.yo;
     var texto = '';
     final ok = await showDialog<bool>(
@@ -1075,8 +1092,8 @@ class _CasitaViewState extends State<CasitaView> {
                 Center(
                   child: SizedBox(
                     height: 110,
-                    child: cosa.esEspecial
-                        ? VistaEspecial(cosa)
+                    child: cosa.esEspecial || cosa.paraBebe
+                        ? VistaEspecial(cosa, bebe: gatito)
                         : RecorteCasita(
                             capas: _capasDe(cosa, gatito: gatito),
                             zona: _zonaDe(cosa, gatito: gatito),
@@ -1112,7 +1129,7 @@ class _CasitaViewState extends State<CasitaView> {
                           selected: modo == m,
                           onSelected: (_) => setDialog(() {
                             modo = m;
-                            if (cosa.esRopa) {
+                            if (cosa.esRopa && !cosa.paraBebe) {
                               gatito = modo == _ModoCompra.regalo
                                   ? suyo.id
                                   : mio.id;
@@ -1149,23 +1166,26 @@ class _CasitaViewState extends State<CasitaView> {
                       ),
                     ),
                 ],
-                if (cosa.esRopa && modo != _ModoCompra.regalo) ...[
+                if (cosa.esRopa &&
+                    (modo != _ModoCompra.regalo || cosa.paraBebe)) ...[
                   const SizedBox(height: 12),
                   const Text('¿Quién lo estrena?'),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
                     children: [
-                      for (final g in const ['naranja', 'blanco'])
+                      for (final g in bebes)
                         ChoiceChip(
-                          label: Text(_nombreGatito(g)),
+                          label: Text(_quienLoLleva(g)),
                           selected: gatito == g,
                           onSelected: (_) => setDialog(() => gatito = g),
                         ),
                     ],
                   ),
                 ],
-                if (cosa.esRopa && modo == _ModoCompra.regalo) ...[
+                if (cosa.esRopa &&
+                    !cosa.paraBebe &&
+                    modo == _ModoCompra.regalo) ...[
                   const SizedBox(height: 12),
                   Text(
                     'Va para ${_nombreGatito(suyo.id)}.',
@@ -1398,10 +1418,10 @@ class _CasitaViewState extends State<CasitaView> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final g in const ['naranja', 'blanco'])
+          for (final g in _estado.quienesPuedenUsar(cosa))
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(_nombreGatito(g)),
+              title: Text(_quienLoLleva(g)),
               onTap: () => Navigator.pop(context, g),
             ),
         ],
@@ -1605,7 +1625,7 @@ class _CasitaViewState extends State<CasitaView> {
                 ),
               ),
               const SizedBox(height: 12),
-              for (final g in const ['naranja', 'blanco'])
+              for (final g in _estado.quienesPuedenUsar(cosa))
                 Builder(
                   builder: (context) {
                     final lleva = _estado.prenda(g, parte)?.id == cosa.id;
@@ -1618,15 +1638,17 @@ class _CasitaViewState extends State<CasitaView> {
                       leading: SizedBox(
                         width: 48,
                         height: 52,
-                        child: RecorteCasita(
-                          capas: _capasDe(cosa, gatito: g),
-                          zona: _zonaRopa(g),
-                        ),
+                        child: cosa.paraBebe
+                            ? VistaEspecial(cosa, bebe: g)
+                            : RecorteCasita(
+                                capas: _capasDe(cosa, gatito: g),
+                                zona: _zonaRopa(g),
+                              ),
                       ),
                       title: Text(
                         lleva
-                            ? 'Quitárselo a ${_nombreGatito(g)}'
-                            : 'Ponérselo a ${_nombreGatito(g)}',
+                            ? 'Quitárselo a ${_quienLoLleva(g)}'
+                            : 'Ponérselo a ${_quienLoLleva(g)}',
                       ),
                       onTap: () async {
                         Navigator.pop(context);
@@ -1958,7 +1980,7 @@ class _CasitaViewState extends State<CasitaView> {
                   alcanza:
                       !_ocupado &&
                       _estado.libres >= OfertaDelDia.precio(oferta),
-                  dibujo: oferta.esEspecial
+                  dibujo: oferta.esEspecial || oferta.paraBebe
                       ? VistaEspecial(oferta)
                       : RecorteCasita(
                           capas: _capasDe(oferta),
@@ -2479,7 +2501,7 @@ class _Articulo extends StatelessWidget {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(6),
-                    child: cosa.esEspecial
+                    child: cosa.esEspecial || cosa.paraBebe
                         ? VistaEspecial(cosa)
                         : RecorteCasita(capas: capas, zona: zona),
                   ),
@@ -2978,10 +3000,11 @@ class _AbrirRegaloState extends State<_AbrirRegalo>
                 child: child,
               ),
               child: _abierto
-                  ? (widget.cosa.esEspecial
+                  ? (widget.cosa.esEspecial || widget.cosa.paraBebe
                         ? VistaEspecial(
                             widget.cosa,
                             key: const ValueKey('cosa'),
+                            bebe: widget.regalo.gatito,
                           )
                         : RecorteCasita(
                             key: const ValueKey('cosa'),
@@ -3132,11 +3155,42 @@ class _AvisoPropuesta extends StatelessWidget {
 
 /// Vista previa de un tema (sus colores) o de un paquete de stickers.
 class VistaEspecial extends StatelessWidget {
-  const VistaEspecial(this.cosa, {super.key});
+  const VistaEspecial(this.cosa, {super.key, this.bebe});
   final Cosa cosa;
+
+  /// Para los accesorios de bebé: qué bebé lo lleva (`bebe_calico`).
+  final String? bebe;
 
   @override
   Widget build(BuildContext context) {
+    if (cosa.paraBebe) {
+      final quien = bebe != null && bebe!.startsWith('bebe_')
+          ? bebe!
+          : 'bebe_naranja';
+      return FittedBox(
+        child: Container(
+          width: 80,
+          height: 80,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3E6D6),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final a in [Casita.asset('${quien}_a'), cosa.assetBebe('a')])
+                Image.asset(
+                  a,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     if (cosa.especial == Especial.recetario) {
       return Padding(
         padding: const EdgeInsets.all(8),

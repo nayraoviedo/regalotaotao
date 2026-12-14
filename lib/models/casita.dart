@@ -1853,6 +1853,12 @@ class Cosa {
   String get assetDelante =>
       Casita.asset('delante_${id.substring('comida_'.length)}');
   String assetRopa(String gatito) => Casita.asset('ropa_${id}_$gatito');
+
+  /// Accesorio chiquito para los gatitos bebés (no para los grandes).
+  bool get paraBebe => id.startsWith('mini_');
+
+  /// El accesorio del bebé en un cuadro de su paseo ('a', 'b' o 'zz').
+  String assetBebe(String cuadro) => Casita.asset('ropa_${id}_$cuadro');
 }
 
 /// Todo lo que se puede tener en la casita.
@@ -3003,6 +3009,33 @@ class Catalogo {
     Cosa('tapete_estrellas', 'Tapete de estrellas', 45, lugar: Lugar.tapete),
     Cosa('camita_amarilla', 'Camita cojín amarilla', 60, lugar: Lugar.camita),
     Cosa('camita_menta', 'Camita cojín menta', 60, lugar: Lugar.camita),
+
+    // Más accesorios para los gatitos grandes (generar_accesorios.py).
+    Cosa('lentes_redondos', 'Lentes redondos dorados', 70, parte: Parte.cara),
+    Cosa('lentes_corazon', 'Lentes de corazón', 70, parte: Parte.cara),
+    Cosa('lentes_estrella', 'Lentes de estrella', 70, parte: Parte.cara),
+    Cosa('lentes_pasta', 'Lentes azules de pasta', 60, parte: Parte.cara),
+    Cosa('monoculo', 'Monóculo', 90, parte: Parte.cara),
+    Cosa('antifaz_dormir', 'Antifaz para dormir', 50, parte: Parte.cara),
+    Cosa('audifonos', 'Audífonos', 80, parte: Parte.cabeza),
+    Cosa('cuernos_reno', 'Cuernitos de reno', 60, parte: Parte.cabeza),
+    Cosa('tiara', 'Tiara de estrellas', 90, parte: Parte.cabeza),
+    Cosa('girasol', 'Girasol en la oreja', 45, parte: Parte.cabeza),
+    Cosa('collar_perlas', 'Collar de perlas', 90, parte: Parte.cuello),
+    Cosa('corbata', 'Corbata azul', 50, parte: Parte.cuello),
+    Cosa('collar_corazon', 'Collar con corazón', 60, parte: Parte.cuello),
+    Cosa('collar_estrella', 'Collar con estrellita', 60, parte: Parte.cuello),
+
+    // Accesorios chiquitos para los gatitos bebés (`mini_`, ver
+    // [Cosa.paraBebe]).
+    Cosa('mini_lentes', 'Lentitos para bebé', 40, parte: Parte.cara),
+    Cosa('mini_lentes_sol', 'Lentitos de sol para bebé', 50, parte: Parte.cara),
+    Cosa('mini_lacito', 'Lacito para bebé', 30, parte: Parte.cabeza),
+    Cosa('mini_corona', 'Coronita para bebé', 60, parte: Parte.cabeza),
+    Cosa('mini_gorrito', 'Gorrito para bebé', 40, parte: Parte.cabeza),
+    Cosa('mini_flor', 'Florcita para bebé', 30, parte: Parte.cabeza),
+    Cosa('mini_cascabel', 'Cascabel para bebé', 35, parte: Parte.cuello),
+    Cosa('mini_bufanda', 'Bufandita para bebé', 40, parte: Parte.cuello),
   ];
 
   static Cosa? porId(String? id) {
@@ -3016,7 +3049,11 @@ class Catalogo {
   static List<Cosa> de(Lugar lugar) =>
       cosas.where((c) => c.lugar == lugar).toList();
 
-  static List<Cosa> get ropa => cosas.where((c) => c.esRopa).toList();
+  static List<Cosa> get ropa =>
+      cosas.where((c) => c.esRopa && !c.paraBebe).toList();
+
+  /// Los accesorios para los gatitos bebés.
+  static List<Cosa> get ropaBebe => cosas.where((c) => c.paraBebe).toList();
 
   /// La cosa que abre [cuarto] (null para la sala, que ya viene).
   static Cosa? abre(Cuarto cuarto) => porId(cuarto.idCompra);
@@ -3524,14 +3561,26 @@ class EstadoCasita {
   Cosa? prenda(String gatito, Parte parte) {
     final cosa = Catalogo.porId(ropa[gatito]?[parte.name]);
     if (cosa == null || !cosa.esRopa || !tiene(cosa)) return null;
+    if (cosa.paraBebe != gatito.startsWith('bebe_')) return null;
     final dueno = ropaDueno[cosa.id];
     return dueno == null || dueno == gatito ? cosa : null;
   }
 
   /// ¿Algún gatito lleva puesta esta prenda?
   List<String> quienLleva(Cosa c) => [
-    for (final g in const ['naranja', 'blanco'])
+    for (final g in quienesPuedenUsar(c))
       if (prenda(g, c.parte!)?.id == c.id) g,
+  ];
+
+  /// Quiénes se pueden poner [c]: los gatitos grandes, o los bebés que
+  /// adoptaron si es un accesorio de bebé.
+  List<String> quienesPuedenUsar(Cosa c) =>
+      c.paraBebe ? [for (final b in bebes) b.id] : const ['naranja', 'blanco'];
+
+  /// Lo que lleva puesto el gatito bebé [bebe] (de la cabeza al cuello).
+  List<Cosa> accesoriosDe(Cosa bebe) => [
+    for (final p in const [Parte.cuello, Parte.cara, Parte.cabeza])
+      ?prenda(bebe.id, p),
   ];
 
   bool enUso(Cosa c) => c.esRopa

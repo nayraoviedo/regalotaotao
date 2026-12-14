@@ -23,7 +23,11 @@ void main() {
       final ids = Catalogo.cosas.map((c) => c.id).toList();
       expect(ids.toSet().length, ids.length);
       for (final c in Catalogo.cosas) {
-        final archivos = c.esRopa
+        final archivos = c.paraBebe
+            ? [
+                for (final f in ['a', 'b', 'zz']) c.assetBebe(f),
+              ]
+            : c.esRopa
             ? [c.assetRopa('naranja'), c.assetRopa('blanco')]
             : c.especial == Especial.stickers
             ? [
@@ -1032,7 +1036,9 @@ void main() {
     test('cada cosa de la tienda tiene su dibujo', () {
       for (final c in Catalogo.cosas) {
         if (c.esCuarto || c.esEspecial) continue;
-        final archivo = c.esRopa
+        final archivo = c.paraBebe
+            ? c.assetBebe('a')
+            : c.esRopa
             ? 'assets/casita/ropa_${c.id}_naranja.png'
             : 'assets/casita/${c.id}.png';
         expect(File(archivo).existsSync(), isTrue, reason: c.id);
