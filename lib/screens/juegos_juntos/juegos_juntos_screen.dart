@@ -9,6 +9,7 @@ import '../../theme.dart';
 import '../../widgets/doodle.dart';
 import '../../services/juegos_extras_service.dart';
 import '../../services/juntos_service.dart';
+import '../../services/mas_juegos_service.dart';
 import '../../services/palabra_service.dart';
 import '../../services/pescaditos_service.dart';
 import 'dibujo_screen.dart';
@@ -17,6 +18,9 @@ import 'fotos_juegos_screen.dart';
 import 'memorama_screen.dart';
 import 'palabra_screen.dart';
 import 'verdades_screen.dart';
+import 'cuatro_screen.dart';
+import 'escondidas_screen.dart';
+import 'rapido_screen.dart';
 import 'records_screen.dart';
 import 'rompecabezas_screen.dart';
 import 'telefono_screen.dart';
@@ -58,78 +62,128 @@ class JuegosJuntosScreen extends StatelessWidget {
                   stream: PalabraService.instance.watchHoy(couple.id),
                   builder: (context, pa) => StreamBuilder<List<Verdades>>(
                     stream: PalabraService.instance.watchVerdades(couple.id),
-                    builder: (context, ve) => JuegosJuntosVista(
-                      palabra: pa.data,
-                      verdades: ve.data?.firstOrNull,
-                      partnerUid: partner?.uid,
-                      onPalabra: () => abrir(
-                        PalabraScreen(me: me, couple: couple, partner: partner),
-                      ),
-                      onVerdades: () => abrir(
-                        VerdadesScreen(
-                          me: me,
-                          couple: couple,
-                          partner: partner,
+                    builder: (context, ve) => StreamBuilder<List<Rapido>>(
+                      stream: MasJuegosService.instance.watchRapido(couple.id),
+                      builder: (context, ra2) => StreamBuilder<List<Cuatro>>(
+                        stream: MasJuegosService.instance.watchCuatro(
+                          couple.id,
                         ),
-                      ),
-                      racha: RachaJuegos.vigente(
-                        ra.data,
-                        PescaditosService.dia(),
-                        JuegosExtrasService.ayer(),
-                      ),
-                      onRecords: () => abrir(
-                        RecordsScreen(me: me, couple: couple, partner: partner),
-                      ),
-                      onAlbum: () => abrir(
-                        AlbumTelefonoScreen(
-                          coupleId: couple.id,
-                          uid: me.uid,
-                          partnerName: partnerName,
-                        ),
-                      ),
-                      uid: me.uid,
-                      partnerName: partnerName,
-                      ronda: d.data,
-                      memorama: m.data,
-                      rompecabezas: r.data,
-                      telefono: t.data,
-                      onDibujo: () => abrir(
-                        DibujoScreen(me: me, couple: couple, partner: partner),
-                      ),
-                      onTelefono: () => abrir(
-                        TelefonoScreen(
-                          me: me,
-                          couple: couple,
-                          partner: partner,
-                        ),
-                      ),
-                      onMemorama: () => abrir(
-                        MemoramaScreen(
-                          me: me,
-                          couple: couple,
-                          partner: partner,
-                        ),
-                      ),
-                      onRompecabezas: () => abrir(
-                        RompecabezasScreen(
-                          me: me,
-                          couple: couple,
-                          partner: partner,
-                        ),
-                      ),
-                      onSudoku: () => abrir(
-                        SudokuScreen(
-                          coupleId: couple.id,
-                          uid: me.uid,
-                          partnerName: partnerName,
-                        ),
-                      ),
-                      onFotos: () => abrir(
-                        FotosJuegosScreen(
-                          coupleId: couple.id,
-                          uid: me.uid,
-                          partnerName: partnerName,
-                        ),
+                        builder: (context, cu) =>
+                            StreamBuilder<List<Escondidas>>(
+                              stream: MasJuegosService.instance.watchEscondidas(
+                                couple.id,
+                              ),
+                              builder: (context, es) => JuegosJuntosVista(
+                                rapido: ra2.data?.firstOrNull,
+                                cuatro: cu.data?.firstOrNull,
+                                escondidas: es.data?.firstOrNull,
+                                onRapido: () => abrir(
+                                  RapidoScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                onCuatro: () => abrir(
+                                  CuatroScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                onEscondidas: () => abrir(
+                                  EscondidasScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                palabra: pa.data,
+                                verdades: ve.data?.firstOrNull,
+                                partnerUid: partner?.uid,
+                                onPalabra: () => abrir(
+                                  PalabraScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                onVerdades: () => abrir(
+                                  VerdadesScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                racha: RachaJuegos.vigente(
+                                  ra.data,
+                                  PescaditosService.dia(),
+                                  JuegosExtrasService.ayer(),
+                                ),
+                                onRecords: () => abrir(
+                                  RecordsScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                onAlbum: () => abrir(
+                                  AlbumTelefonoScreen(
+                                    coupleId: couple.id,
+                                    uid: me.uid,
+                                    partnerName: partnerName,
+                                  ),
+                                ),
+                                uid: me.uid,
+                                partnerName: partnerName,
+                                ronda: d.data,
+                                memorama: m.data,
+                                rompecabezas: r.data,
+                                telefono: t.data,
+                                onDibujo: () => abrir(
+                                  DibujoScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                onTelefono: () => abrir(
+                                  TelefonoScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                onMemorama: () => abrir(
+                                  MemoramaScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                onRompecabezas: () => abrir(
+                                  RompecabezasScreen(
+                                    me: me,
+                                    couple: couple,
+                                    partner: partner,
+                                  ),
+                                ),
+                                onSudoku: () => abrir(
+                                  SudokuScreen(
+                                    coupleId: couple.id,
+                                    uid: me.uid,
+                                    partnerName: partnerName,
+                                  ),
+                                ),
+                                onFotos: () => abrir(
+                                  FotosJuegosScreen(
+                                    coupleId: couple.id,
+                                    uid: me.uid,
+                                    partnerName: partnerName,
+                                  ),
+                                ),
+                              ),
+                            ),
                       ),
                     ),
                   ),
@@ -159,6 +213,12 @@ class JuegosJuntosVista extends StatelessWidget {
     this.onAlbum,
     this.onPalabra,
     this.onVerdades,
+    this.onRapido,
+    this.onCuatro,
+    this.onEscondidas,
+    this.rapido,
+    this.cuatro,
+    this.escondidas,
     this.palabra,
     this.verdades,
     this.partnerUid,
@@ -190,6 +250,14 @@ class JuegosJuntosVista extends StatelessWidget {
   final PalabraDelDia? palabra;
   final Verdades? verdades;
   final String? partnerUid;
+
+  /// Responde rápido, Cuatro en línea y Escondidas (la última partida).
+  final VoidCallback? onRapido;
+  final VoidCallback? onCuatro;
+  final VoidCallback? onEscondidas;
+  final Rapido? rapido;
+  final Cuatro? cuatro;
+  final Escondidas? escondidas;
 
   /// Días seguidos que llevan terminando un juego juntos.
   final int racha;
@@ -235,6 +303,66 @@ class JuegosJuntosVista extends StatelessWidget {
       descripcion: texto,
       aviso: aviso,
       boton: boton,
+      onTap: abrir,
+    );
+  }
+
+  Widget _tarjetaRapido(VoidCallback abrir) {
+    final p = rapido;
+    final jugando = p != null && !p.terminada;
+    final teToca = jugando && !p.respondio(uid) && p.respuestas.isNotEmpty;
+    final esperas = jugando && p.respondio(uid);
+    return TarjetaJuegoJuntos(
+      titulo: 'Responde rápido',
+      dibujo: JuegosJuntos.dibujoRapido,
+      descripcion: teToca
+          ? '¡$partnerName ya respondió! Te toca: ¿escriben lo mismo?'
+          : esperas
+          ? 'Ya respondiste. Esperando a $partnerName.'
+          : 'Salen 5 categorías y tienen 10 segundos para cada una. '
+                'Ganan puntos cuando escriben lo mismo.',
+      aviso: teToca,
+      boton: teToca ? '¡A jugar!' : (esperas ? 'Ver' : 'Jugar'),
+      onTap: abrir,
+    );
+  }
+
+  Widget _tarjetaCuatro(VoidCallback abrir) {
+    final p = cuatro;
+    final enJuego = p != null && !p.terminada;
+    final teToca = enJuego && p.teToca(uid) && p.jugadas.isNotEmpty;
+    final esperas = enJuego && !p.teToca(uid);
+    return TarjetaJuegoJuntos(
+      titulo: 'Cuatro en línea',
+      dibujo: JuegosJuntos.dibujoCuatro,
+      descripcion: teToca
+          ? '$partnerName ya jugó. ¡Te toca!'
+          : esperas
+          ? 'Le toca a $partnerName. Te avisamos cuando juegue.'
+          : 'Por turnos, cada uno suelta un gatito en una columna. Gana '
+                'quien junta cuatro seguidos.',
+      aviso: teToca,
+      boton: teToca ? '¡Te toca!' : (enJuego ? 'Ver' : 'Jugar'),
+      onTap: abrir,
+    );
+  }
+
+  Widget _tarjetaEscondidas(VoidCallback abrir) {
+    final p = escondidas;
+    final teToca = p != null && !p.terminada && p.por != uid;
+    final esperas = p != null && !p.terminada && p.por == uid;
+    return TarjetaJuegoJuntos(
+      titulo: 'Escondidas',
+      dibujo: JuegosJuntos.dibujoEscondidas,
+      descripcion: teToca
+          ? '$partnerName escondió a un gatito bebé en la casita. '
+                '¡Búscalo!'
+          : esperas
+          ? 'Esperando que $partnerName busque al gatito bebé.'
+          : 'Esconde a un gatito bebé en la casita. $partnerName tiene 3 '
+                'intentos para encontrarlo.',
+      aviso: teToca,
+      boton: teToca ? '¡A buscar!' : (esperas ? 'Ver' : 'Jugar'),
       onTap: abrir,
     );
   }
@@ -296,6 +424,18 @@ class JuegosJuntosVista extends StatelessWidget {
         ],
         if (onVerdades case final abrir?) ...[
           _tarjetaVerdades(abrir),
+          const SizedBox(height: 14),
+        ],
+        if (onRapido case final abrir?) ...[
+          _tarjetaRapido(abrir),
+          const SizedBox(height: 14),
+        ],
+        if (onCuatro case final abrir?) ...[
+          _tarjetaCuatro(abrir),
+          const SizedBox(height: 14),
+        ],
+        if (onEscondidas case final abrir?) ...[
+          _tarjetaEscondidas(abrir),
           const SizedBox(height: 14),
         ],
         TarjetaJuegoJuntos(
@@ -486,6 +626,9 @@ class JuegosJuntos {
   static const dibujoSudoku = 'assets/images/juego_sudoku.png';
   static const dibujoPalabra = 'assets/images/juego_palabra.png';
   static const dibujoVerdades = 'assets/images/juego_verdades.png';
+  static const dibujoRapido = 'assets/images/juego_rapido.png';
+  static const dibujoCuatro = 'assets/images/juego_cuatro.png';
+  static const dibujoEscondidas = 'assets/images/juego_escondidas.png';
 }
 
 class TarjetaJuegoJuntos extends StatelessWidget {

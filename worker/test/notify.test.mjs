@@ -90,6 +90,12 @@ beforeEach(() => {
     "couples/c1/palabras/p2": { palabra: "GATOS", estado: "terminada", intentos: { beto: ["GATOS"], ana: ["AAAAA", "AAAAA", "AAAAA", "AAAAA", "AAAAA", "AAAAA"] } },
     "couples/c1/verdades/v1": { de: "ana", frases: ["a", "b", "c"], mentira: 1, estado: "esperando" },
     "couples/c1/verdades/v2": { de: "beto", frases: ["a", "b", "c"], mentira: 2, respuesta: 2, estado: "terminada" },
+    "couples/c1/rapido/q1": { por: "beto", categorias: [0, 1, 2, 3, 4], estado: "jugando", respuestas: { ana: ["a", "b", "c", "d", "e"] } },
+    "couples/c1/rapido/q2": { por: "beto", categorias: [0, 1, 2, 3, 4], estado: "terminada", respuestas: { beto: ["a", "b", "c", "d", "e"], ana: ["a", "", "", "", ""] } },
+    "couples/c1/cuatro/k1": { por: "ana", jugadas: [3], estado: "jugando" },
+    "couples/c1/cuatro/k2": { por: "beto", jugadas: [3, 3, 4, 4, 5, 5, 6, 2], estado: "terminada", ganador: "ana" },
+    "couples/c1/escondidas/e1": { por: "ana", escondite: 4, bebe: "calico", intentos: [], estado: "buscando" },
+    "couples/c1/escondidas/e2": { por: "beto", escondite: 4, bebe: "calico", intentos: [0, 4], estado: "terminada" },
     "couples/c1/telefonos/t1": { por: "ana", estado: "jugando", progreso: { ana: 2, beto: 1 } },
     "couples/c1/telefonos/t2": { por: "ana", estado: "jugando", progreso: { ana: 1, beto: 2 } },
     "couples/c1/telefonos/t3": { por: "ana", estado: "terminada", progreso: { ana: 4, beto: 4 } },
@@ -317,6 +323,31 @@ test("dos verdades y una mentira: avisa al escribirlas y al adivinar", async () 
   // v2 la escribió Beto y Ana ya eligió: el aviso es para Beto.
   assert.equal((await call({ kind: "verdades", coupleId: "c1", docId: "v2" }, await idToken("ana"))).status, 200);
   assert.equal(sent[1].notification.body, "Ana descubrió cuál era tu mentira");
+});
+
+test("responde rápido: avisa al responder", async () => {
+  assert.equal((await call({ kind: "rapido", coupleId: "c1", docId: "q1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "rapido", coupleId: "c1", docId: "q1" }, await idToken("ana"))).status, 200);
+  assert.match(sent[0].notification.body, /^Ana ya respondió las 5 categorías/);
+  assert.equal((await call({ kind: "rapido", coupleId: "c1", docId: "q2" }, await idToken("ana"))).status, 200);
+  assert.match(sent[1].notification.body, /coincidieron/);
+});
+
+test("cuatro en línea: avisa a quien le toca", async () => {
+  assert.equal((await call({ kind: "cuatro", coupleId: "c1", docId: "k1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "cuatro", coupleId: "c1", docId: "k1" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[0].notification.body, "Ana ya jugó. ¡Te toca!");
+  // k2 la empezó Beto; la última jugada (la 8.ª) es de Ana, que ganó.
+  assert.equal((await call({ kind: "cuatro", coupleId: "c1", docId: "k2" }, await idToken("ana"))).status, 200);
+  assert.match(sent[1].notification.body, /^Ana juntó cuatro y ganó/);
+});
+
+test("escondidas: avisa al esconder y al terminar de buscar", async () => {
+  assert.equal((await call({ kind: "escondidas", coupleId: "c1", docId: "e1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "escondidas", coupleId: "c1", docId: "e1" }, await idToken("ana"))).status, 200);
+  assert.match(sent[0].notification.body, /^Ana escondió a un gatito bebé/);
+  assert.equal((await call({ kind: "escondidas", coupleId: "c1", docId: "e2" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[1].notification.body, "Ana encontró al gatito bebé en 2 intentos");
 });
 
 test("el paso de cocinar depende de la receta", () => {

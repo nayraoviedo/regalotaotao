@@ -764,6 +764,77 @@ await no('A no termina la pareja a nombre de B', updateDoc(doc(db('A'),'couples'
   await no('B no cambia su respuesta', updateDoc(doc(db('B'),V),{respuesta:2}));
   await ok('B gana 8', cobrar('B','verdades',1,8,hay+52,'v1',{},'verdades'));
   await ok('A también gana 8', cobrar('A','verdades',1,8,hay+60,'v1',{},'verdades'));
+
+  // Responde rápido.
+  const Q = 'couples/c1/rapido/q1';
+  const cinco = ['fresa','sofá','Michi','pan','Japón'];
+  await no('A no empieza a nombre de B', setDoc(doc(db('A'),Q),{por:'B',categorias:[0,1,2,3,4],respuestas:{},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('son 5 categorías', setDoc(doc(db('A'),Q),{por:'A',categorias:[0,1,2],respuestas:{},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('no se empieza con respuestas', setDoc(doc(db('A'),Q),{por:'A',categorias:[0,1,2,3,4],respuestas:{A:cinco},estado:'jugando',creadaEn:serverTimestamp()}));
+  await ok('A empieza responde rápido', setDoc(doc(db('A'),Q),{por:'A',categorias:[0,1,2,3,4],respuestas:{},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('A no responde por B', updateDoc(doc(db('A'),Q),{'respuestas.B':cinco}));
+  await no('A no termina la partida solo', updateDoc(doc(db('A'),Q),{'respuestas.A':cinco,estado:'terminada'}));
+  await no('son 5 respuestas', updateDoc(doc(db('A'),Q),{'respuestas.A':cinco.slice(0,4)}));
+  await no('sin respuestas larguísimas', updateDoc(doc(db('A'),Q),{'respuestas.A':['x'.repeat(41),'','','','']}));
+  await ok('A responde', updateDoc(doc(db('A'),Q),{'respuestas.A':cinco}));
+  await no('A no responde dos veces', updateDoc(doc(db('A'),Q),{'respuestas.A':['a','b','c','d','e']}));
+  await no('A no cobra antes de que B responda', cobrar('A','rapido',1,8,hay+68,'q1',{},'rapido'));
+  await no('B no deja la partida abierta al responder', updateDoc(doc(db('B'),Q),{'respuestas.B':cinco}));
+  await ok('B responde y termina', updateDoc(doc(db('B'),Q),{'respuestas.B':['fresa','','','',''],estado:'terminada'}));
+  await ok('A gana 8 por responde rápido', cobrar('A','rapido',1,8,hay+68,'q1',{},'rapido'));
+  await no('A no lo cobra dos veces', cobrar('A','rapido',2,8,hay+76,'q1',{},'rapido'));
+  await ok('B gana 8', cobrar('B','rapido',1,8,hay+76,'q1',{},'rapido'));
+
+  // Cuatro en línea.
+  const K = 'couples/c1/cuatro/k1';
+  const altos = (...a) => a;
+  await no('no se empieza con jugadas', setDoc(doc(db('A'),K),{por:'A',jugadas:[3],alturas:[0,0,0,1,0,0,0],estado:'jugando',creadaEn:serverTimestamp()}));
+  await ok('A empieza cuatro en línea', setDoc(doc(db('A'),K),{por:'A',jugadas:[],alturas:[0,0,0,0,0,0,0],estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('B no juega primero', updateDoc(doc(db('B'),K),{jugadas:[3],alturas:altos(0,0,0,1,0,0,0)}));
+  await no('A no juega fuera del tablero', updateDoc(doc(db('A'),K),{jugadas:[7],alturas:altos(0,0,0,0,0,0,0)}));
+  await no('A no miente con las alturas', updateDoc(doc(db('A'),K),{jugadas:[3],alturas:altos(0,0,0,2,0,0,0)}));
+  await no('A no juega dos a la vez', updateDoc(doc(db('A'),K),{jugadas:[3,3],alturas:altos(0,0,0,2,0,0,0)}));
+  await ok('A suelta su gatito', updateDoc(doc(db('A'),K),{jugadas:[3],alturas:altos(0,0,0,1,0,0,0)}));
+  await no('A no juega otra vez seguida', updateDoc(doc(db('A'),K),{jugadas:[3,4],alturas:altos(0,0,0,1,1,0,0)}));
+  await no('B no cambia la jugada de A', updateDoc(doc(db('B'),K),{jugadas:[2,4],alturas:altos(0,0,1,0,1,0,0)}));
+  await no('B no se declara ganador sin jugar', updateDoc(doc(db('B'),K),{estado:'terminada',ganador:'B'}));
+  await no('B no reordena las jugadas', updateDoc(doc(db('B'),K),{jugadas:[4,3],alturas:altos(0,0,0,1,1,0,0)}));
+  await ok('B suelta el suyo', updateDoc(doc(db('B'),K),{jugadas:[3,3],alturas:altos(0,0,0,2,0,0,0)}));
+  await no('A no le da la victoria a B', updateDoc(doc(db('A'),K),{jugadas:[3,3,0],alturas:altos(1,0,0,2,0,0,0),estado:'terminada',ganador:'B'}));
+  await no('no hay empate con el tablero vacío', updateDoc(doc(db('A'),K),{jugadas:[3,3,0],alturas:altos(1,0,0,2,0,0,0),estado:'terminada',ganador:null}));
+  await no('A no cobra antes de terminar', cobrar('A','cuatro',1,8,hay+84,'k1',{},'cuatro'));
+  await ok('A junta cuatro y gana', updateDoc(doc(db('A'),K),{jugadas:[3,3,0],alturas:altos(1,0,0,2,0,0,0),estado:'terminada',ganador:'A'}));
+  await no('B no sigue jugando', updateDoc(doc(db('B'),K),{jugadas:[3,3,0,1],alturas:altos(1,1,0,2,0,0,0)}));
+  await ok('A gana 8 por cuatro en línea', cobrar('A','cuatro',1,8,hay+84,'k1',{},'cuatro'));
+  await ok('B gana 8', cobrar('B','cuatro',1,8,hay+92,'k1',{},'cuatro'));
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(),'couples/c1/cuatro/k2'),{por:'A',jugadas:[0,0,0,0,0,0],alturas:[6,0,0,0,0,0,0],estado:'jugando',creadaEn:new Date()});
+  });
+  await no('no se juega en una columna llena', updateDoc(doc(db('A'),'couples/c1/cuatro/k2'),{jugadas:[0,0,0,0,0,0,0],alturas:altos(7,0,0,0,0,0,0)}));
+
+  // Escondidas del gatito bebé.
+  const E = 'couples/c1/escondidas/e1';
+  await no('A no lo esconde fuera de la casita', setDoc(doc(db('A'),E),{por:'A',escondite:9,bebe:'calico',intentos:[],estado:'buscando',creadaEn:serverTimestamp()}));
+  await no('A no esconde a un bebé que no existe', setDoc(doc(db('A'),E),{por:'A',escondite:4,bebe:'dragon',intentos:[],estado:'buscando',creadaEn:serverTimestamp()}));
+  await ok('A esconde al gatito', setDoc(doc(db('A'),E),{por:'A',escondite:4,bebe:'calico',intentos:[],estado:'buscando',creadaEn:serverTimestamp()}));
+  await no('A no lo busca', updateDoc(doc(db('A'),E),{intentos:[4],estado:'terminada'}));
+  await no('B no lo cambia de lugar', updateDoc(doc(db('B'),E),{escondite:0}));
+  await no('B no busca dos a la vez', updateDoc(doc(db('B'),E),{intentos:[0,1],estado:'buscando'}));
+  await no('B no termina sin encontrarlo', updateDoc(doc(db('B'),E),{intentos:[0],estado:'terminada'}));
+  await ok('B busca en el sofá', updateDoc(doc(db('B'),E),{intentos:[0],estado:'buscando'}));
+  await no('B no busca dos veces en el mismo lugar', updateDoc(doc(db('B'),E),{intentos:[0,0],estado:'buscando'}));
+  await no('B no sigue buscando si ya lo encontró', updateDoc(doc(db('B'),E),{intentos:[0,4],estado:'buscando'}));
+  await ok('B lo encuentra', updateDoc(doc(db('B'),E),{intentos:[0,4],estado:'terminada'}));
+  await no('B no busca más', updateDoc(doc(db('B'),E),{intentos:[0,4,5],estado:'terminada'}));
+  await ok('B gana 8 por las escondidas', cobrar('B','escondidas',1,8,hay+100,'e1',{},'escondidas'));
+  await ok('A gana 8', cobrar('A','escondidas',1,8,hay+108,'e1',{},'escondidas'));
+  const E2 = 'couples/c1/escondidas/e2';
+  await ok('B lo esconde', setDoc(doc(db('B'),E2),{por:'B',escondite:8,bebe:'siames',intentos:[],estado:'buscando',creadaEn:serverTimestamp()}));
+  await ok('A busca una vez', updateDoc(doc(db('A'),E2),{intentos:[0],estado:'buscando'}));
+  await no('A no cambia dónde buscó antes', updateDoc(doc(db('A'),E2),{intentos:[2,1],estado:'buscando'}));
+  await ok('A busca otra vez', updateDoc(doc(db('A'),E2),{intentos:[0,1],estado:'buscando'}));
+  await no('A no tiene un cuarto intento', updateDoc(doc(db('A'),E2),{intentos:[0,1,2],estado:'buscando'}));
+  await ok('al tercer intento se termina', updateDoc(doc(db('A'),E2),{intentos:[0,1,2],estado:'terminada'}));
   // Que las pruebas de abajo sigan contando desde lo de antes.
   await env.withSecurityRulesDisabled(async (c) => {
     await setDoc(doc(c.firestore(),'couples/c1/casita/estado'),{pescaditos:hay+36},{merge:true});

@@ -848,6 +848,59 @@ const KINDS = {
           ? { title: "🤔 ¡Te descubrió!", body: `${name} descubrió cuál era tu mentira` }
           : { title: "🤔 ¡Cayó!", body: `${name} no descubrió tu mentira. Entra a ver qué eligió` },
   },
+  // Responde rápido: quien termina sus 5 respuestas le avisa a su pareja
+  // (que le toca, o que ya pueden ver en cuántas coincidieron).
+  rapido: {
+    collection: "rapido",
+    check: (d, uid) =>
+      d.respuestas != null && typeof d.respuestas === "object" && uid in d.respuestas,
+    dedupeKey: (d) => d.estado,
+    message: (name, d) =>
+      d.estado === "terminada"
+        ? {
+            title: "⚡ Responde rápido",
+            body: `${name} también respondió. Entra a ver en cuántas coincidieron`,
+          }
+        : {
+            title: "⚡ Responde rápido",
+            body: `${name} ya respondió las 5 categorías. ¡Te toca! ¿Piensan igual?`,
+          },
+  },
+  // Cuatro en línea: después de cada jugada, le toca a la pareja.
+  cuatro: {
+    collection: "cuatro",
+    check: (d, uid) => {
+      const n = Array.isArray(d.jugadas) ? d.jugadas.length : 0;
+      if (n === 0) return false;
+      // Quien empezó mueve en los turnos pares (la jugada 1, 3, 5…).
+      return (n % 2 === 1) === (d.por === uid);
+    },
+    dedupeKey: (d) => String(Array.isArray(d.jugadas) ? d.jugadas.length : 0),
+    message: (name, d, uid) =>
+      d.estado === "terminada"
+        ? d.ganador === uid
+          ? { title: "🐱 Cuatro en línea", body: `${name} juntó cuatro y ganó la partida. ¿La revancha?` }
+          : { title: "🐱 Cuatro en línea", body: `Quedaron en empate con ${name}. ¿Otra?` }
+        : { title: "🐱 Cuatro en línea", body: `${name} ya jugó. ¡Te toca!` },
+  },
+  // Escondidas: al esconder al bebé le toca a la pareja buscarlo; al
+  // terminar, quien lo escondió ve si lo encontraron.
+  escondidas: {
+    collection: "escondidas",
+    check: (d, uid, partner) =>
+      (d.estado === "buscando" && d.por === uid) ||
+      (d.estado === "terminada" && d.por === partner),
+    dedupeKey: (d) => d.estado,
+    message: (name, d) =>
+      d.estado === "buscando"
+        ? {
+            title: "🙈 ¿Dónde está el gatito?",
+            body: `${name} escondió a un gatito bebé en la casita. ¡Búscalo!`,
+          }
+        : Array.isArray(d.intentos) && d.intentos.includes(d.escondite)
+          ? { title: "🙈 ¡Lo encontró!", body: `${name} encontró al gatito bebé en ${d.intentos.length} ${d.intentos.length === 1 ? "intento" : "intentos"}` }
+          : { title: "🙈 ¡No lo encontró!", body: `${name} no encontró al gatito bebé. ¡Buen escondite!` },
+  },
   // Tu pareja abrió la nota privada que le compartiste. Aquí quien llama
   // es quien la leyó, y el aviso va para quien la escribió.
   notaLeida: {

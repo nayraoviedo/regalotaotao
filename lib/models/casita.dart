@@ -3894,6 +3894,9 @@ class Movimiento {
   static const telefono = 'telefono';
   static const palabra = 'palabra';
   static const verdades = 'verdades';
+  static const rapido = 'rapido';
+  static const cuatro = 'cuatro';
+  static const escondidas = 'escondidas';
   static const rachaJuegos = 'rachajuegos';
   static const pomodoro = 'pomodoro';
   static const racha = 'racha';
@@ -3939,6 +3942,9 @@ class Movimiento {
     telefono => 'jugó al teléfono descompuesto',
     palabra => 'jugó la palabra del día',
     verdades => 'jugó a dos verdades y una mentira',
+    rapido => 'jugó a responde rápido',
+    cuatro => 'jugó a cuatro en línea',
+    escondidas => 'jugó a las escondidas',
     rachaJuegos => 'jugaron juntos varios días seguidos (bonus)',
     pomodoro => 'completó un pomodoro',
     racha => 'llegó a una racha nueva (bonus)',
