@@ -25,6 +25,7 @@ Cuando una de las dos ingresa el código de la otra, quedan vinculadas en un
 | Notas compartidas + notas privadas que se pueden compartir | ✅ |
 | Pregunta del día (ves la respuesta de tu pareja después de responder) | ✅ |
 | Nuestros planes (cosas por hacer juntos) | ✅ |
+| Nuestro calendario: planes con fecha (con aviso a los dos y cuenta regresiva en el inicio) + cumpleaños, aniversario, hitos, fiestas, cartas, cápsulas y recordatorios | ✅ |
 | Botón "Te extraño" con notificación push | ✅ (necesita el Worker gratis de Cloudflare, ver abajo) |
 | Recomendación del día (canción, playlist, peli, lugar…) con reproductor de Spotify/YouTube, reseñas con estrellitas e historial | ✅ |
 | Versión web en https://taotao-bd5ee.web.app (Firebase Hosting gratis) | ✅ |
@@ -441,6 +442,7 @@ couples/{coupleId}               members (los dos uid), startDate
   achievements/{id}              pomodoros y tareas cumplidas + premio elegido
   dailyAnswers/{aaaa-mm-dd}      respuestas a la pregunta del día
   bucketList/{id}                cosas por hacer juntos
+  planes/{id}                    planes con fecha del calendario (avisarEn: el Worker avisa)
   missYou/{id}                   "te extraño" (el Worker envía el aviso)
   abrazos/{id}                   abrazos cuando su ánimo no anda bien (también con aviso)
 ```

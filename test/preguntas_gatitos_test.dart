@@ -22,9 +22,17 @@ void main() {
       }
       expect(salieron.toSet().length, total);
 
-      // Con el mazo terminado, se baraja de nuevo.
+      // Con el mazo terminado, se baraja de nuevo, sin las de la última
+      // semana.
       final (otra, nuevas) = TogetherService.siguienteCarta(usadas, total, r);
       expect(nuevas, [otra]);
+      expect(salieron.reversed.take(7), isNot(contains(otra)));
+    });
+
+    test('hay preguntas para más de medio año sin repetir', () {
+      final q = TogetherService.questions;
+      expect(q.length, greaterThanOrEqualTo(180));
+      expect(q.map((e) => e.toLowerCase()).toSet().length, q.length);
     });
 
     test('el mazo se arma desde los días anteriores', () {

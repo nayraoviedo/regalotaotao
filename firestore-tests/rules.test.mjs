@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, getDocs, updateDoc, writeBatch, collection, addDoc, serverTimestamp, deleteDoc, deleteField, query, where } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, updateDoc, writeBatch, collection, addDoc, serverTimestamp, deleteDoc, deleteField, query, where, Timestamp, arrayUnion } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-taotao', firestore: { rules: fs.readFileSync("../firestore.rules",'utf8'), host:'127.0.0.1', port:8080 } });
 const db = (u) => env.authenticatedContext(u).firestore();
@@ -81,6 +81,27 @@ await no('A no saluda en nombre de B', addDoc(collection(db('A'),'couples/c1/sal
 await no('saludo de otro tipo no', addDoc(collection(db('A'),'couples/c1/saludos'),{from:'A',to:'B',tipo:'tardes',createdAt:serverTimestamp()}));
 await no('mensajito de más de 140 letras no', addDoc(collection(db('A'),'couples/c1/saludos'),{from:'A',to:'B',tipo:'dias',texto:'x'.repeat(141),createdAt:serverTimestamp()}));
 await no('C no saluda a B', addDoc(collection(db('C'),'couples/c1/saludos'),{from:'C',to:'B',tipo:'dias',createdAt:serverTimestamp()}));
+// Planes del calendario.
+{
+  const { Timestamp } = await import('firebase/firestore');
+  const pronto = Timestamp.fromMillis(Date.now() + 3 * 864e5);
+  const plan = (u, id = 'pl1') => doc(db(u), `couples/c1/planes/${id}`);
+  const nuevo = { titulo: 'Nos vemos en el aeropuerto', tipo: 'vernos', en: pronto, todoElDia: true, especial: true, nota: null, avisarEn: pronto, creadoPor: 'A', createdAt: serverTimestamp() };
+  await ok('A agrega un plan', setDoc(plan('A'), nuevo));
+  await ok('B ve el plan', getDoc(plan('B')));
+  await no('C no ve el plan', getDoc(plan('C')));
+  await no('C no agrega planes', setDoc(doc(db('C'), 'couples/c1/planes/pl2'), { ...nuevo, creadoPor: 'C' }));
+  await no('A no agrega un plan a nombre de B', setDoc(plan('A', 'pl3'), { ...nuevo, creadoPor: 'B' }));
+  await no('plan sin título no', setDoc(plan('A', 'pl4'), { ...nuevo, titulo: '' }));
+  await no('plan de un tipo raro no', setDoc(plan('A', 'pl5'), { ...nuevo, tipo: 'fiesta' }));
+  await no('plan con campos de más no', setDoc(plan('A', 'pl6'), { ...nuevo, foto: 'x' }));
+  await no('no se pone pushSentFor desde la app', setDoc(plan('A', 'pl7'), { ...nuevo, pushSentFor: 'enviado' }));
+  await ok('B cambia la hora del plan', updateDoc(plan('B'), { todoElDia: false, en: pronto, avisarEn: null }));
+  await no('B no se lo adueña', updateDoc(plan('B'), { creadoPor: 'B' }));
+  await no('nota de más de 200 letras no', updateDoc(plan('B'), { nota: 'x'.repeat(201) }));
+  await no('C no borra el plan', deleteDoc(plan('C')));
+  await ok('B borra el plan', deleteDoc(plan('B')));
+}
 // Cápsula del tiempo.
 {
   const { Timestamp, increment } = await import('firebase/firestore');
@@ -340,6 +361,10 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
   await ok('A pone el aviso de cosecha', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarCosecha:new Date()},{merge:true}));
   await no('el aviso de cosecha es un timestamp', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarCosecha:'mañana'},{merge:true}));
   await ok('A pone su foto pixelada en el cuadro', setDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:Array(168).fill(4294967295)},{merge:true}));
+  await ok('A pone su foto de verdad en el cuadro', setDoc(doc(db('A'),'couples/c1/casita/estado'),{fotoJpg:'x'.repeat(50000),foto:deleteField()},{merge:true}));
+  await no('la foto del cuadro no puede pesar de más', setDoc(doc(db('A'),'couples/c1/casita/estado'),{fotoJpg:'x'.repeat(60001)},{merge:true}));
+  await no('la foto del cuadro es texto', setDoc(doc(db('A'),'couples/c1/casita/estado'),{fotoJpg:123},{merge:true}));
+  await ok('B quita la foto del cuadro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{fotoJpg:deleteField()},{merge:true}));
   await no('la foto tiene que ser de 14 × 12', setDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:Array(5000).fill(1)},{merge:true}));
   await ok('A quita la foto', updateDoc(doc(db('A'),'couples/c1/casita/estado'),{foto:deleteField()}));
   await ok('A elige una meta para la alcancía', setDoc(doc(db('A'),'couples/c1/casita/estado'),{meta:'cuarto_jardin'},{merge:true}));
@@ -361,6 +386,26 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
   await ok('B pica y sale: se anota en el libro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{cocinando:deleteField(),libro:{pizzaAjo:{veces:1,primera:1,ultima:1}}},{merge:true}));
   await no('la olla tiene que ser un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{cocinando:'x'},{merge:true}));
   await no('el libro tiene que ser un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{libro:[1]},{merge:true}));
+  await ok('A amasa pan y la masa crece', setDoc(doc(db('A'),'couples/c1/casita/estado'),{pan:{de:'A',en:1},avisarPan:Timestamp.fromMillis(10800001)},{merge:true}));
+  await no('el pan tiene que ser un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{pan:'masa'},{merge:true}));
+  await no('el aviso del pan es una fecha', setDoc(doc(db('A'),'couples/c1/casita/estado'),{avisarPan:'pronto'},{merge:true}));
+  await ok('B hornea el pan', setDoc(doc(db('B'),'couples/c1/casita/estado'),{pan:deleteField(),avisarPan:deleteField(),libro:{panCasero:{veces:1,primera:1,ultima:1}}},{merge:true}));
+  await ok('A riega la maceta', setDoc(doc(db('A'),'couples/c1/casita/estado'),{maceta:{etapa:0,semana:'2026-12-07',regaron:['A']}},{merge:true}));
+  await no('la maceta tiene que ser un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{maceta:3},{merge:true}));
+  // El Worker deja los avisos en null cuando ya avisó: la casita se
+  // sigue pudiendo usar.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(),'couples/c1/casita/estado'),{avisarCosecha:null,avisarPan:null},{merge:true});
+  });
+  await ok('con los avisos ya dados, B sigue regando', setDoc(doc(db('B'),'couples/c1/casita/estado'),{maceta:{etapa:1,semana:'2026-12-07',regaron:['A','B']}},{merge:true}));
+  await ok('A pone una foto en el álbum', setDoc(doc(db('A'),'couples/c1/album/f1'),{jpg:'abc',de:'A',pie:'Nuestro viaje',en:serverTimestamp()}));
+  await no('no se pone una foto a nombre de otro', setDoc(doc(db('A'),'couples/c1/album/f2'),{jpg:'abc',de:'B',pie:'',en:serverTimestamp()}));
+  await no('la foto del álbum no puede ser enorme', setDoc(doc(db('A'),'couples/c1/album/f3'),{jpg:'x'.repeat(60001),de:'A',pie:'',en:serverTimestamp()}));
+  await no('el pie de foto es corto', setDoc(doc(db('A'),'couples/c1/album/f4'),{jpg:'abc',de:'A',pie:'x'.repeat(81),en:serverTimestamp()}));
+  await no('C no ve el álbum', getDoc(doc(db('C'),'couples/c1/album/f1')));
+  await ok('B cambia lo que dice', updateDoc(doc(db('B'),'couples/c1/album/f1'),{pie:'Cusco'}));
+  await no('B no cambia la foto', updateDoc(doc(db('B'),'couples/c1/album/f1'),{jpg:'otra'}));
+  await ok('B la quita del álbum', deleteDoc(doc(db('B'),'couples/c1/album/f1')));
   await ok('B quita el cuadro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{puestos:{cuadro:''}},{merge:true}));
   await no('B no se regala pescaditos', updateDoc(doc(db('B'),'couples/c1/casita/estado'),{pescaditos:999}));
   await no('B no borra lo que compraron', updateDoc(doc(db('B'),'couples/c1/casita/estado'),{tenemos:[]}));
@@ -412,6 +457,43 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
     await ok('pagan 60 y reciben la caja del repartidor', ganar('B','reparto_2026-11-23',{tipo:'reparto',cantidad:-60,ref:'2026-11-23'},hay-60,{reparto:'2026-11-23',despensa:{sal:4,leche:4,queso:5}}));
     await ok('B compra comida con id de compra repetible', ganar('B','compra_comida_gaseosa_cola_123',{tipo:'compra',cantidad:-15,ref:'comida_gaseosa_cola'},hay-75,{tenemos:['cuadro_corazon','sofa_azul','sofa_rosa','comida_gaseosa_cola'],comidas:{comida_gaseosa_cola:1}}));
     await no('la misma semana no se paga dos veces', ganar('A','reparto_2026-11-23',{tipo:'reparto',cantidad:-60,ref:'2026-11-23'},hay-120,{reparto:'2026-11-23'}));
+  }
+  {
+    // Mercadito, oferta del día y antojos.
+    const estado = async () => (await getDoc(doc(db('B'),'couples/c1/casita/estado'))).data();
+    const antes = (await estado()).pescaditos;
+    await env.withSecurityRulesDisabled(async (c) => {
+      await updateDoc(doc(c.firestore(),'couples/c1/casita/estado'),{pescaditos:antes+200});
+    });
+    let e = await estado();
+    let hay = e.pescaditos; const huevos = (e.despensa||{}).huevo||0;
+    await no('el mercadito no regala', ganar('B','mercado_huevo_1',{tipo:'mercado',cantidad:-1,ref:'huevo'},hay-1,{despensa:{huevo:huevos+1}}));
+    await no('lo comprado entra a la despensa', ganar('B','mercado_huevo_1',{tipo:'mercado',cantidad:-4,ref:'huevo'},hay-4));
+    await no('no se meten dos por el precio de uno', ganar('B','mercado_huevo_1',{tipo:'mercado',cantidad:-4,ref:'huevo'},hay-4,{despensa:{huevo:huevos+2}}));
+    await no('no se vende lo que no hay', ganar('B','mercado_oro_1',{tipo:'mercado',cantidad:-4,ref:'oro'},hay-4,{despensa:{oro:1}}));
+    await ok('B compra un huevo en el mercadito', ganar('B','mercado_huevo_1',{tipo:'mercado',cantidad:-4,ref:'huevo'},hay-4,{despensa:{huevo:huevos+1}}));
+    await ok('A compra un tomate (10)', ganar('A','mercado_tomate_2',{tipo:'mercado',cantidad:-10,ref:'tomate'},hay-14,{despensa:{tomate:((e.despensa||{}).tomate||0)+1}}));
+    hay -= 14;
+    // Oferta del día.
+    await no('la oferta del día no se marca sin comprar', setDoc(doc(db('A'),'couples/c1/casita/estado'),{oferta:'2026-12-13'},{merge:true}));
+    await ok('A compra la oferta del día', ganar('A','compra_lampara_estrella_oferta_2026-12-13',{tipo:'compra',cantidad:-30,ref:'lampara_estrella',oferta:true},hay-30,{oferta:'2026-12-13',tenemos:arrayUnion('lampara_estrella')}));
+    hay -= 30;
+    await no('la oferta de hoy no se compra dos veces', ganar('B','compra_lampara_estrella_oferta_2026-12-13',{tipo:'compra',cantidad:-30,ref:'lampara_estrella'},hay-30,{oferta:'2026-12-13'}));
+    // Antojos.
+    const antojo = {id:'sopaTomate_1',receta:'sopaTomate',nombre:'sopa de tomate',de:'A',en:1};
+    await no('no se pide un antojo a nombre de otro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo},{merge:true}));
+    await ok('A pide un antojo', setDoc(doc(db('A'),'couples/c1/casita/estado'),{antojo},{merge:true}));
+    await ok('B lo deja como está al cocinar otra cosa', setDoc(doc(db('B'),'couples/c1/casita/estado'),{cocinado:{receta:'ensalada',en:5}},{merge:true}));
+    await no('el bonus es por cocinar lo que se le antojaba', ganar('B','antojo_sopaTomate_1',{tipo:'antojo',cantidad:15,ref:'sopaTomate_1'},hay+15,{antojo:deleteField(),cocinado:{receta:'ensalada',en:6}}));
+    await no('el bonus es de 15', ganar('B','antojo_sopaTomate_1',{tipo:'antojo',cantidad:50,ref:'sopaTomate_1'},hay+50,{antojo:deleteField(),cocinado:{receta:'sopaTomate',en:6}}));
+    await no('el antojo se cierra al cobrarlo', ganar('B','antojo_sopaTomate_1',{tipo:'antojo',cantidad:15,ref:'sopaTomate_1'},hay+15,{cocinado:{receta:'sopaTomate',en:6}}));
+    await ok('cocinan juntos el antojo y ganan 15', ganar('B','antojo_sopaTomate_1',{tipo:'antojo',cantidad:15,ref:'sopaTomate_1'},hay+15,{antojo:deleteField(),cocinado:{receta:'sopaTomate',en:6}}));
+    hay += 15;
+    await no('un antojo cumplido no se cobra dos veces', ganar('A','antojo_sopaTomate_1',{tipo:'antojo',cantidad:15,ref:'sopaTomate_1'},hay+15,{cocinado:{receta:'sopaTomate',en:7}}));
+    await env.withSecurityRulesDisabled(async (c) => {
+      await updateDoc(doc(c.firestore(),'couples/c1/casita/estado'),{pescaditos:antes});
+    });
+    await ok('B pide otro antojo y lo quita', setDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo:{...antojo,id:'x_2',de:'B'}},{merge:true}).then(()=>updateDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo:deleteField()})));
   }
   await no('la semana del repartidor es un texto', setDoc(doc(db('A'),'couples/c1/casita/estado'),{reparto:20261123},{merge:true}));
   await no('C no recibe la caja de otra pareja', setDoc(doc(db('C'),'couples/c1/casita/estado'),{reparto:'2026-11-23'},{merge:true}));
@@ -637,6 +719,126 @@ await no('A no termina la pareja a nombre de B', updateDoc(doc(db('A'),'couples'
   await no('A no juega un quinto turno', updateDoc(doc(db('A'),T),{'progreso.A':5}));
   await ok('A gana 8 por el teléfono', cobrar('A','telefono',1,8,hay+36,'t1',{},'telefonos'));
   await no('A no cobra el teléfono dos veces', cobrar('A','telefono',2,8,hay+44,'t1',{},'telefonos'));
+
+  // La palabra del día para dos.
+  const hu = new Date().toISOString().slice(0, 10);
+  const P = 'couples/c1/palabras/' + hu;
+  await no('la palabra tiene 5 letras', setDoc(doc(db('A'),P),{palabra:'GATO',intentos:{A:['MIMOS']},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('A no juega por B', setDoc(doc(db('A'),P),{palabra:'GATOS',intentos:{B:['MIMOS']},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('no se empieza terminada', setDoc(doc(db('A'),P),{palabra:'GATOS',intentos:{A:['MIMOS']},estado:'terminada',creadaEn:serverTimestamp()}));
+  await no('no se juega la de hace un mes', setDoc(doc(db('A'),'couples/c1/palabras/2020-01-01'),{palabra:'GATOS',intentos:{A:['MIMOS']},estado:'jugando',creadaEn:serverTimestamp()}));
+  await ok('A prueba su primera palabra', setDoc(doc(db('A'),P),{palabra:'GATOS',intentos:{A:['MIMOS']},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('A no prueba dos a la vez', updateDoc(doc(db('A'),P),{'intentos.A':['MIMOS','PATOS','GANSO']}));
+  await no('A no cambia un intento viejo', updateDoc(doc(db('A'),P),{'intentos.A':['NUBES','PATOS']}));
+  await no('A no prueba algo que no es palabra', updateDoc(doc(db('A'),P),{'intentos.A':['MIMOS','ab1']}));
+  await no('A no toca los intentos de B', updateDoc(doc(db('A'),P),{'intentos.B':['PATOS']}));
+  await no('A no cambia la palabra', updateDoc(doc(db('A'),P),{palabra:'MIMOS'}));
+  await ok('A la adivina', updateDoc(doc(db('A'),P),{'intentos.A':['MIMOS','GATOS']}));
+  await no('A no sigue después de adivinarla', updateDoc(doc(db('A'),P),{'intentos.A':['MIMOS','GATOS','PATOS']}));
+  await ok('B prueba con la Ñ', updateDoc(doc(db('B'),P),{'intentos.B':['NIÑOS']}));
+  await no('B no la deja abierta al terminar', updateDoc(doc(db('B'),P),{'intentos.B':['NIÑOS','GATOS']}));
+  await no('A no cobra antes de que terminen', cobrar('A','palabra',1,8,hay+44,hu,{},'palabras'));
+  await ok('B la adivina y terminan', updateDoc(doc(db('B'),P),{'intentos.B':['NIÑOS','GATOS'],estado:'terminada',terminadaEn:serverTimestamp()}));
+  await ok('A gana 8 por la palabra', cobrar('A','palabra',1,8,hay+44,hu,{},'palabras'));
+  await no('A no la cobra dos veces', cobrar('A','palabra',2,8,hay+52,hu,{},'palabras'));
+  const P2 = 'couples/c1/palabras/' + new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  await ok('A empieza la de mañana', setDoc(doc(db('A'),P2),{palabra:'NUBES',intentos:{A:['AAAAA']},estado:'jugando',creadaEn:serverTimestamp()}));
+  for (let i = 2; i <= 6; i++) {
+    await ok(`A prueba el intento ${i}`, updateDoc(doc(db('A'),P2),{'intentos.A':Array(i).fill('AAAAA')}));
+  }
+  await no('A no tiene un séptimo intento', updateDoc(doc(db('A'),P2),{'intentos.A':Array(7).fill('AAAAA')}));
+
+  // Dos verdades y una mentira.
+  const V = 'couples/c1/verdades/v1';
+  const frases = ['Me gusta el mango', 'Nunca vi la nieve', 'Tengo tres hermanos'];
+  await no('A no escribe a nombre de B', setDoc(doc(db('A'),V),{de:'B',frases,mentira:1,estado:'esperando',creadaEn:serverTimestamp()}));
+  await no('son tres frases', setDoc(doc(db('A'),V),{de:'A',frases:frases.slice(0,2),mentira:1,estado:'esperando',creadaEn:serverTimestamp()}));
+  await no('la mentira es una de las tres', setDoc(doc(db('A'),V),{de:'A',frases,mentira:3,estado:'esperando',creadaEn:serverTimestamp()}));
+  await no('sin frases vacías', setDoc(doc(db('A'),V),{de:'A',frases:['a','','c'],mentira:0,estado:'esperando',creadaEn:serverTimestamp()}));
+  await ok('A escribe dos verdades y una mentira', setDoc(doc(db('A'),V),{de:'A',frases,mentira:1,estado:'esperando',creadaEn:serverTimestamp()}));
+  await no('C no las ve', getDoc(doc(db('C'),V)));
+  await no('A no adivina las suyas', updateDoc(doc(db('A'),V),{respuesta:1,estado:'terminada',respondidaEn:serverTimestamp()}));
+  await no('B no cambia la mentira', updateDoc(doc(db('B'),V),{mentira:0}));
+  await no('B no elige una cuarta', updateDoc(doc(db('B'),V),{respuesta:5,estado:'terminada',respondidaEn:serverTimestamp()}));
+  await ok('B elige cuál es la mentira', updateDoc(doc(db('B'),V),{respuesta:1,estado:'terminada',respondidaEn:serverTimestamp()}));
+  await no('B no cambia su respuesta', updateDoc(doc(db('B'),V),{respuesta:2}));
+  await ok('B gana 8', cobrar('B','verdades',1,8,hay+52,'v1',{},'verdades'));
+  await ok('A también gana 8', cobrar('A','verdades',1,8,hay+60,'v1',{},'verdades'));
+
+  // Responde rápido.
+  const Q = 'couples/c1/rapido/q1';
+  const cinco = ['fresa','sofá','Michi','pan','Japón'];
+  await no('A no empieza a nombre de B', setDoc(doc(db('A'),Q),{por:'B',categorias:[0,1,2,3,4],respuestas:{},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('son 5 categorías', setDoc(doc(db('A'),Q),{por:'A',categorias:[0,1,2],respuestas:{},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('no se empieza con respuestas', setDoc(doc(db('A'),Q),{por:'A',categorias:[0,1,2,3,4],respuestas:{A:cinco},estado:'jugando',creadaEn:serverTimestamp()}));
+  await ok('A empieza responde rápido', setDoc(doc(db('A'),Q),{por:'A',categorias:[0,1,2,3,4],respuestas:{},estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('A no responde por B', updateDoc(doc(db('A'),Q),{'respuestas.B':cinco}));
+  await no('A no termina la partida solo', updateDoc(doc(db('A'),Q),{'respuestas.A':cinco,estado:'terminada'}));
+  await no('son 5 respuestas', updateDoc(doc(db('A'),Q),{'respuestas.A':cinco.slice(0,4)}));
+  await no('sin respuestas larguísimas', updateDoc(doc(db('A'),Q),{'respuestas.A':['x'.repeat(41),'','','','']}));
+  await ok('A responde', updateDoc(doc(db('A'),Q),{'respuestas.A':cinco}));
+  await no('A no responde dos veces', updateDoc(doc(db('A'),Q),{'respuestas.A':['a','b','c','d','e']}));
+  await no('A no cobra antes de que B responda', cobrar('A','rapido',1,8,hay+68,'q1',{},'rapido'));
+  await no('B no deja la partida abierta al responder', updateDoc(doc(db('B'),Q),{'respuestas.B':cinco}));
+  await ok('B responde y termina', updateDoc(doc(db('B'),Q),{'respuestas.B':['fresa','','','',''],estado:'terminada'}));
+  await ok('A gana 8 por responde rápido', cobrar('A','rapido',1,8,hay+68,'q1',{},'rapido'));
+  await no('A no lo cobra dos veces', cobrar('A','rapido',2,8,hay+76,'q1',{},'rapido'));
+  await ok('B gana 8', cobrar('B','rapido',1,8,hay+76,'q1',{},'rapido'));
+
+  // Cuatro en línea.
+  const K = 'couples/c1/cuatro/k1';
+  const altos = (...a) => a;
+  await no('no se empieza con jugadas', setDoc(doc(db('A'),K),{por:'A',jugadas:[3],alturas:[0,0,0,1,0,0,0],estado:'jugando',creadaEn:serverTimestamp()}));
+  await ok('A empieza cuatro en línea', setDoc(doc(db('A'),K),{por:'A',jugadas:[],alturas:[0,0,0,0,0,0,0],estado:'jugando',creadaEn:serverTimestamp()}));
+  await no('B no juega primero', updateDoc(doc(db('B'),K),{jugadas:[3],alturas:altos(0,0,0,1,0,0,0)}));
+  await no('A no juega fuera del tablero', updateDoc(doc(db('A'),K),{jugadas:[7],alturas:altos(0,0,0,0,0,0,0)}));
+  await no('A no miente con las alturas', updateDoc(doc(db('A'),K),{jugadas:[3],alturas:altos(0,0,0,2,0,0,0)}));
+  await no('A no juega dos a la vez', updateDoc(doc(db('A'),K),{jugadas:[3,3],alturas:altos(0,0,0,2,0,0,0)}));
+  await ok('A suelta su gatito', updateDoc(doc(db('A'),K),{jugadas:[3],alturas:altos(0,0,0,1,0,0,0)}));
+  await no('A no juega otra vez seguida', updateDoc(doc(db('A'),K),{jugadas:[3,4],alturas:altos(0,0,0,1,1,0,0)}));
+  await no('B no cambia la jugada de A', updateDoc(doc(db('B'),K),{jugadas:[2,4],alturas:altos(0,0,1,0,1,0,0)}));
+  await no('B no se declara ganador sin jugar', updateDoc(doc(db('B'),K),{estado:'terminada',ganador:'B'}));
+  await no('B no reordena las jugadas', updateDoc(doc(db('B'),K),{jugadas:[4,3],alturas:altos(0,0,0,1,1,0,0)}));
+  await ok('B suelta el suyo', updateDoc(doc(db('B'),K),{jugadas:[3,3],alturas:altos(0,0,0,2,0,0,0)}));
+  await no('A no le da la victoria a B', updateDoc(doc(db('A'),K),{jugadas:[3,3,0],alturas:altos(1,0,0,2,0,0,0),estado:'terminada',ganador:'B'}));
+  await no('no hay empate con el tablero vacío', updateDoc(doc(db('A'),K),{jugadas:[3,3,0],alturas:altos(1,0,0,2,0,0,0),estado:'terminada',ganador:null}));
+  await no('A no cobra antes de terminar', cobrar('A','cuatro',1,8,hay+84,'k1',{},'cuatro'));
+  await ok('A junta cuatro y gana', updateDoc(doc(db('A'),K),{jugadas:[3,3,0],alturas:altos(1,0,0,2,0,0,0),estado:'terminada',ganador:'A'}));
+  await no('B no sigue jugando', updateDoc(doc(db('B'),K),{jugadas:[3,3,0,1],alturas:altos(1,1,0,2,0,0,0)}));
+  await ok('A gana 8 por cuatro en línea', cobrar('A','cuatro',1,8,hay+84,'k1',{},'cuatro'));
+  await ok('B gana 8', cobrar('B','cuatro',1,8,hay+92,'k1',{},'cuatro'));
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(),'couples/c1/cuatro/k2'),{por:'A',jugadas:[0,0,0,0,0,0],alturas:[6,0,0,0,0,0,0],estado:'jugando',creadaEn:new Date()});
+  });
+  await no('no se juega en una columna llena', updateDoc(doc(db('A'),'couples/c1/cuatro/k2'),{jugadas:[0,0,0,0,0,0,0],alturas:altos(7,0,0,0,0,0,0)}));
+
+  // Escondidas del gatito bebé.
+  const E = 'couples/c1/escondidas/e1';
+  await no('A no lo esconde fuera de la casita', setDoc(doc(db('A'),E),{por:'A',escondite:9,bebe:'calico',intentos:[],estado:'buscando',creadaEn:serverTimestamp()}));
+  await no('A no esconde a un bebé que no existe', setDoc(doc(db('A'),E),{por:'A',escondite:4,bebe:'dragon',intentos:[],estado:'buscando',creadaEn:serverTimestamp()}));
+  await ok('A esconde al gatito', setDoc(doc(db('A'),E),{por:'A',escondite:4,bebe:'calico',intentos:[],estado:'buscando',creadaEn:serverTimestamp()}));
+  await no('A no lo busca', updateDoc(doc(db('A'),E),{intentos:[4],estado:'terminada'}));
+  await no('B no lo cambia de lugar', updateDoc(doc(db('B'),E),{escondite:0}));
+  await no('B no busca dos a la vez', updateDoc(doc(db('B'),E),{intentos:[0,1],estado:'buscando'}));
+  await no('B no termina sin encontrarlo', updateDoc(doc(db('B'),E),{intentos:[0],estado:'terminada'}));
+  await ok('B busca en el sofá', updateDoc(doc(db('B'),E),{intentos:[0],estado:'buscando'}));
+  await no('B no busca dos veces en el mismo lugar', updateDoc(doc(db('B'),E),{intentos:[0,0],estado:'buscando'}));
+  await no('B no sigue buscando si ya lo encontró', updateDoc(doc(db('B'),E),{intentos:[0,4],estado:'buscando'}));
+  await ok('B lo encuentra', updateDoc(doc(db('B'),E),{intentos:[0,4],estado:'terminada'}));
+  await no('B no busca más', updateDoc(doc(db('B'),E),{intentos:[0,4,5],estado:'terminada'}));
+  await ok('B gana 8 por las escondidas', cobrar('B','escondidas',1,8,hay+100,'e1',{},'escondidas'));
+  await ok('A gana 8', cobrar('A','escondidas',1,8,hay+108,'e1',{},'escondidas'));
+  const E2 = 'couples/c1/escondidas/e2';
+  await ok('B lo esconde', setDoc(doc(db('B'),E2),{por:'B',escondite:8,bebe:'siames',intentos:[],estado:'buscando',creadaEn:serverTimestamp()}));
+  await ok('A busca una vez', updateDoc(doc(db('A'),E2),{intentos:[0],estado:'buscando'}));
+  await no('A no cambia dónde buscó antes', updateDoc(doc(db('A'),E2),{intentos:[2,1],estado:'buscando'}));
+  await ok('A busca otra vez', updateDoc(doc(db('A'),E2),{intentos:[0,1],estado:'buscando'}));
+  await no('A no tiene un cuarto intento', updateDoc(doc(db('A'),E2),{intentos:[0,1,2],estado:'buscando'}));
+  await ok('al tercer intento se termina', updateDoc(doc(db('A'),E2),{intentos:[0,1,2],estado:'terminada'}));
+  // Que las pruebas de abajo sigan contando desde lo de antes.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(),'couples/c1/casita/estado'),{pescaditos:hay+36},{merge:true});
+  });
   await ok('B guarda el teléfono en favoritas', updateDoc(doc(db('B'),T),{favorita:true}));
   await no('B no cambia otra cosa al guardar', updateDoc(doc(db('B'),T),{favorita:false,por:'B'}));
   // Chat del teléfono.

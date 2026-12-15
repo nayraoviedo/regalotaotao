@@ -19,6 +19,7 @@ class ArmarPartidaScreen extends StatefulWidget {
     this.partner,
     required this.juego,
     this.usadas = const {},
+    this.recientes = const {},
   });
 
   final AppUser me;
@@ -26,8 +27,13 @@ class ArmarPartidaScreen extends StatefulWidget {
   final AppUser? partner;
   final Juego juego;
 
-  /// Preguntas de partidas recientes (se tratan de no repetir).
+  /// Preguntas que ya salieron en el mazo actual (se tratan de no
+  /// repetir).
   final Set<int> usadas;
+
+  /// Preguntas de las últimas partidas: quedan para el final aunque el
+  /// mazo vuelva a empezar.
+  final Set<int> recientes;
 
   @override
   State<ArmarPartidaScreen> createState() => _ArmarPartidaScreenState();
@@ -39,6 +45,7 @@ class _ArmarPartidaScreenState extends State<ArmarPartidaScreen> {
     widget.juego,
     widget.usadas,
     _rnd,
+    widget.recientes,
   );
   final Map<int, Adivinanza> _propias = {};
 
@@ -50,6 +57,7 @@ class _ArmarPartidaScreenState extends State<ArmarPartidaScreen> {
       {...widget.usadas, ..._preguntas},
       1,
       _rnd,
+      {...widget.recientes, ..._preguntas},
     ).first;
     setState(() {
       _preguntas[i] = otra;

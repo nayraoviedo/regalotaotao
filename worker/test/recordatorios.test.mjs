@@ -18,8 +18,10 @@ function mundo(notas) {
   const sent = [];
   const limpias = new Set();
   const deps = {
-    async buscar(col, hasta) {
-      const campo = col === "casita" ? "avisarCosecha" : "avisarEn";
+    async buscar(nombre, hasta) {
+      const col = nombre === "panes" ? "casita" : nombre;
+      const campo =
+        nombre === "panes" ? "avisarPan" : col === "casita" ? "avisarCosecha" : "avisarEn";
       return Object.entries(docs)
         .filter(([p, d]) => p.split("/")[2] === col && d[campo] && d[campo] <= hasta)
         .map(([path, data]) => ({ path, data, updateTime: "t1" }));
@@ -31,6 +33,12 @@ function mundo(notas) {
       if (limpias.has(path)) return false;
       limpias.add(path);
       docs[path].avisarEn = null;
+      return true;
+    },
+    async limpiarPan(path) {
+      if (limpias.has(path + "#pan")) return false;
+      limpias.add(path + "#pan");
+      docs[path].avisarPan = null;
       return true;
     },
     async avanzarCosecha(path, valor) {
@@ -174,6 +182,28 @@ test("huerto: avisa cuando hay cosecha, reprograma la siguiente y no repite", as
   assert.deepEqual(m.sent, []);
 });
 
+test("pan casero: avisa a los dos cuando crece la masa, una sola vez", async () => {
+  const m = mundo({
+    "couples/c1/casita/estado": { avisarPan: hace(1), pan: { de: "ana", en: AHORA - 3 * 3600000 } },
+  });
+  const r = await revisarRecordatorios(m.deps, AHORA);
+  assert.equal(r.enviados, 2);
+  assert.deepEqual(m.sent.map(([uid, title]) => [uid, title]), [
+    ["ana", "🍞 ¡Ya creció la masa!"],
+    ["beto", "🍞 ¡Ya creció la masa!"],
+  ]);
+  assert.equal(m.docs["couples/c1/casita/estado"].avisarPan, null);
+  m.sent.length = 0;
+  await revisarRecordatorios(m.deps, AHORA);
+  assert.deepEqual(m.sent, []);
+});
+
+test("pan casero ya horneado: no avisa", async () => {
+  const m = mundo({ "couples/c1/casita/estado": { avisarPan: hace(1) } });
+  await revisarRecordatorios(m.deps, AHORA);
+  assert.deepEqual(m.sent, []);
+});
+
 test("pareja desvinculada: ni notas de los dos, ni cartas, ni cápsulas avisan", async () => {
   const m = mundo({
     "couples/c1": { members: ["ana", "beto"], endedAt: hace(60) },
@@ -184,4 +214,37 @@ test("pareja desvinculada: ni notas de los dos, ni cartas, ni cápsulas avisan",
   });
   await revisarRecordatorios(m.deps, AHORA);
   assert.deepEqual(m.sent, [["ana", "⏰ Recordatorio", "Tomar agua"]]);
+});
+
+test("planes del calendario: avisan a los dos, una hora antes o ese día", async () => {
+  const m = mundo({
+    "couples/c1/planes/p1": {
+      titulo: "Videollamada", tipo: "llamada", todoElDia: false, creadoPor: "ana",
+      en: hace(-60), avisarEn: hace(0),
+    },
+    "couples/c1/planes/p2": {
+      titulo: "Nos vemos en el aeropuerto", tipo: "vernos", todoElDia: true, creadoPor: "beto",
+      en: hace(600), avisarEn: hace(1),
+    },
+    "couples/c1/planes/p3": {
+      titulo: "Todavía no", tipo: "otro", todoElDia: false, creadoPor: "ana",
+      en: hace(-200), avisarEn: hace(-140),
+    },
+    "couples/c1/planes/p4": {
+      titulo: "De un intruso", tipo: "otro", todoElDia: true, creadoPor: "intruso",
+      en: hace(5), avisarEn: hace(5),
+    },
+  });
+  const r = await revisarRecordatorios(m.deps, AHORA);
+  assert.equal(r.enviados, 4);
+  assert.deepEqual(m.sent.sort(), [
+    ["ana", "💞 ¡Hoy se ven!", "Nos vemos en el aeropuerto"],
+    ["ana", "📅 Su plan de hoy", "En una hora: Videollamada"],
+    ["beto", "💞 ¡Hoy se ven!", "Nos vemos en el aeropuerto"],
+    ["beto", "📅 Su plan de hoy", "En una hora: Videollamada"],
+  ]);
+  assert.ok(m.docs["couples/c1/planes/p3"].avisarEn);
+  m.sent.length = 0;
+  await revisarRecordatorios(m.deps, AHORA);
+  assert.deepEqual(m.sent, []);
 });

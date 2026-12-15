@@ -528,5 +528,29 @@ void main() {
       expect(find.text('Beto describió'), findsOneWidget);
       expect(find.text('Beto creyó que era'), findsOneWidget);
     });
+
+    test('versión 3: cada turno se explica en una frase', () {
+      expect(Telefono.nombresTurno, hasLength(Telefono.turnos));
+      expect(
+        Telefono.queHagoEn(2, 'Beto'),
+        'Dibujas lo que Beto describió de tu dibujo.',
+      );
+      expect(Telefono.queHaceEn(1, 'Beto'), 'Beto está describiendo tu dibujo');
+      expect(
+        Telefono.queHaceEn(3, 'Beto'),
+        'Beto está adivinando tu frase secreta',
+      );
+    });
+
+    testWidgets('el camino muestra los 4 turnos y el de ahora', (t) async {
+      await t.pumpWidget(
+        app(const Center(child: CaminoTelefono(hechos: 1, actual: 1))),
+      );
+      expect(find.text('Dibujas'), findsNWidgets(2));
+      expect(find.text('Describes'), findsOneWidget);
+      expect(find.text('Adivinas'), findsOneWidget);
+      final ahora = t.widget<Text>(find.text('Describes'));
+      expect(ahora.style?.fontWeight, FontWeight.w800);
+    });
   });
 }

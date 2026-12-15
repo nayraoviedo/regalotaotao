@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -80,6 +82,12 @@ class Casita {
   static const fotoAlto = 12;
   static const fotoX = 50;
   static const fotoY = 21;
+
+  /// La foto de verdad del cuadro: tamaño del JPG (misma forma que el
+  /// hueco, 14 × 12) y largo máximo en base64 (lo revisan las reglas).
+  static const fotoJpgAncho = 280;
+  static const fotoJpgAlto = 240;
+  static const maxFotoJpg = 60000;
 }
 
 /// Momento del día en la casita, según la hora real.
@@ -1322,6 +1330,16 @@ enum Receta {
     {Comida.almuerzo, Comida.cena},
     fiestas: {Festividad.medioOtono},
     recetario: 'recetario_medio_otono',
+  ),
+
+  /// El pan desde cero: no va a la olla. Se amasa, la masa crece unas
+  /// horas y después se hornea ([PanCasero]).
+  panCasero(
+    'pan_casero',
+    'pan casero',
+    {Ingrediente.trigo: 2, Ingrediente.sal: 1, Ingrediente.mantequilla: 1},
+    {Comida.desayuno},
+    horno: true,
   );
 
   const Receta(
@@ -1332,7 +1350,11 @@ enum Receta {
     this.fiestas = const {},
     this.recetario,
     this.postre = false,
+    this.horno = false,
   });
+
+  /// Se hace aparte, en el horno ([PanCasero]): no sale en el menú.
+  final bool horno;
 
   /// Va en "Postres" en el menú (se comen en el desayuno o de merienda).
   final bool postre;
@@ -1344,6 +1366,7 @@ enum Receta {
   /// ¿Aparece en la cocina? (de temporada y, si es de un recetario, que lo
   /// hayan comprado).
   bool disponible(EstadoCasita estado, DateTime hoy) =>
+      !horno &&
       deTemporada(hoy) &&
       (recetario == null || estado.tenemos.contains(recetario));
 
@@ -1371,6 +1394,150 @@ enum Receta {
 
   /// Cuánto rato se lo siguen comiendo después de cocinarlo.
   static const dura = Duration(hours: 24);
+
+  /// Lo que hace la pareja para ayudar a que salga (según la receta).
+  PasoCocina get paso => PasoCocina.de(this);
+}
+
+/// Cocinar juntos: uno pone la receta en la olla y el otro ayuda con un
+/// paso que depende de la receta (amasar el pan, licuar el batido…).
+enum PasoCocina {
+  picar('Picar', 'picando', 'Toca la tabla para picar', veces: 6),
+  amasar('Amasar', 'amasando', 'Toca la masa para amasarla', veces: 8),
+  licuar(
+    'Licuar',
+    'licuando',
+    'Mantén apretado el botón hasta que esté licuado',
+    veces: 1,
+  ),
+  voltear(
+    'Voltear',
+    'volteando',
+    'Toca cuando la flecha esté en la zona amarilla',
+    veces: 2,
+  ),
+  revolver(
+    'Revolver',
+    'revolviendo',
+    'Gira el dedo dentro de la olla para revolver',
+    veces: 3,
+  ),
+  enrollar('Enrollar', 'enrollando', 'Toca cada uno para cerrarlo', veces: 4);
+
+  const PasoCocina(
+    this.boton,
+    this.gerundio,
+    this.instruccion, {
+    required this.veces,
+  });
+
+  /// "Amasar": el botón y el título.
+  final String boton;
+
+  /// "amasando": "te ayude amasando".
+  final String gerundio;
+
+  /// Qué hacer en el minijuego.
+  final String instruccion;
+
+  /// Cuántas veces (toques, vueltas, volteos…) hasta que sale.
+  final int veces;
+
+  /// "amasar" (en minúscula).
+  String get verbo => boton.toLowerCase();
+
+  static const _amasar = {
+    Receta.pizzaTomate,
+    Receta.pizzaMargarita,
+    Receta.pizzaCuatroQuesos,
+    Receta.pizzaPepperoni,
+    Receta.pizzaVegetariana,
+    Receta.pizzaPollo,
+    Receta.pizzaAjo,
+    Receta.pizzaBerenjena,
+    Receta.panAjo,
+    Receta.panNavidad,
+    Receta.rollosCanela,
+    Receta.rollosCanelaGlaseado,
+    Receta.rollosCanelaChocolate,
+    Receta.rollosCanelaMiel,
+    Receta.rollosCanelaCalabaza,
+    Receta.rollosCanelaFresa,
+    Receta.rollosCanelaArandano,
+    Receta.galletas,
+    Receta.galletasChocolate,
+    Receta.galletasJengibre,
+    Receta.galletasNavidad,
+    Receta.pastelesLuna,
+    Receta.pastelesLunaFresa,
+    Receta.mochiFresa,
+    Receta.nianGao,
+    Receta.quiche,
+    Receta.tartaFresa,
+    Receta.pieCalabaza,
+    Receta.panCasero,
+  };
+
+  static const _licuar = {
+    Receta.batidoFresa,
+    Receta.jugoSandia,
+    Receta.smoothieArandanos,
+    Receta.gazpacho,
+    Receta.heladoSandia,
+  };
+
+  static const _voltear = {
+    Receta.panquequesArandanos,
+    Receta.crepasFresa,
+    Receta.wafflesFresa,
+    Receta.tortillaPapa,
+    Receta.panFrances,
+    Receta.omelette,
+    Receta.hamburguesa,
+  };
+
+  static const _revolver = {
+    Receta.sopaTomate,
+    Receta.cremaCalabaza,
+    Receta.sopaQuinua,
+    Receta.guisoArvejas,
+    Receta.sopaVerduras,
+    Receta.minestrone,
+    Receta.sopaCebolla,
+    Receta.sopaPollo,
+    Receta.sopaFideo,
+    Receta.cremaVerduras,
+    Receta.sopaMiso,
+    Receta.cremaZanahoria,
+    Receta.sopaAjo,
+    Receta.risotto,
+    Receta.congee,
+    Receta.ramen,
+    Receta.goulash,
+    Receta.curryCalabaza,
+    Receta.arrozLeche,
+    Receta.ponche,
+    Receta.purePapas,
+  };
+
+  static const _enrollar = {
+    Receta.dumplings,
+    Receta.zongziSalado,
+    Receta.zongziDulce,
+    Receta.sushi,
+    Receta.rollitosPrimavera,
+    Receta.tangyuan,
+    Receta.enchiladas,
+  };
+
+  static PasoCocina de(Receta r) {
+    if (_amasar.contains(r)) return amasar;
+    if (_licuar.contains(r)) return licuar;
+    if (_voltear.contains(r)) return voltear;
+    if (_revolver.contains(r)) return revolver;
+    if (_enrollar.contains(r)) return enrollar;
+    return picar;
+  }
 }
 
 /// Los cuartos de la casita. La sala viene con la casita; los demás se
@@ -1686,6 +1853,12 @@ class Cosa {
   String get assetDelante =>
       Casita.asset('delante_${id.substring('comida_'.length)}');
   String assetRopa(String gatito) => Casita.asset('ropa_${id}_$gatito');
+
+  /// Accesorio chiquito para los gatitos bebés (no para los grandes).
+  bool get paraBebe => id.startsWith('mini_');
+
+  /// El accesorio del bebé en un cuadro de su paseo ('a', 'b' o 'zz').
+  String assetBebe(String cuadro) => Casita.asset('ropa_${id}_$cuadro');
 }
 
 /// Todo lo que se puede tener en la casita.
@@ -2795,6 +2968,74 @@ class Catalogo {
       lugar: Lugar.ventana,
       fiesta: Festividad.navidad,
     ),
+    // Más cosas para la tienda (generar_tienda_mas.py).
+    Cosa(
+      'alfombra_estrellas',
+      'Alfombra de estrellas',
+      80,
+      lugar: Lugar.alfombra,
+    ),
+    Cosa('alfombra_menta', 'Alfombra menta', 50, lugar: Lugar.alfombra),
+    Cosa(
+      'alfombra_rayas_amarilla',
+      'Alfombra a rayas amarillas',
+      50,
+      lugar: Lugar.alfombra,
+    ),
+    Cosa('sofa_durazno', 'Sofá durazno', 160, lugar: Lugar.sofa),
+    Cosa(
+      'pared_rayas_amarillas',
+      'Pared de rayas amarillas',
+      80,
+      lugar: Lugar.pared,
+    ),
+    Cosa('mesa_durazno', 'Mesa durazno', 90, lugar: Lugar.mesa),
+    Cosa('mesa_verde', 'Mesa verde', 90, lugar: Lugar.mesa),
+    Cosa('repisa_frutas', 'Repisa con frutero', 60, lugar: Lugar.repisa),
+    Cosa('piso_cocina_menta', 'Piso menta', 70, lugar: Lugar.pisoCocina),
+    Cosa('cama_durazno', 'Cama durazno', 220, lugar: Lugar.cama),
+    Cosa('cama_marino', 'Cama azul marino', 240, lugar: Lugar.cama),
+    Cosa('ropero_amarillo', 'Ropero amarillo', 180, lugar: Lugar.ropero),
+    Cosa('ropero_celeste', 'Ropero celeste', 180, lugar: Lugar.ropero),
+    Cosa('cuadro_sol', 'Cuadro del sol', 60, lugar: Lugar.cuadroCama),
+    Cosa(
+      'cuadro_corazones',
+      'Cuadro de corazones',
+      70,
+      lugar: Lugar.cuadroCama,
+    ),
+    Cosa('tina_celeste', 'Tina celeste', 200, lugar: Lugar.tina),
+    Cosa('toallas_colores', 'Toallas de colores', 35, lugar: Lugar.toallero),
+    Cosa('tapete_estrellas', 'Tapete de estrellas', 45, lugar: Lugar.tapete),
+    Cosa('camita_amarilla', 'Camita cojín amarilla', 60, lugar: Lugar.camita),
+    Cosa('camita_menta', 'Camita cojín menta', 60, lugar: Lugar.camita),
+
+    // Más accesorios para los gatitos grandes (generar_accesorios.py).
+    Cosa('lentes_redondos', 'Lentes redondos dorados', 70, parte: Parte.cara),
+    Cosa('lentes_corazon', 'Lentes de corazón', 70, parte: Parte.cara),
+    Cosa('lentes_estrella', 'Lentes de estrella', 70, parte: Parte.cara),
+    Cosa('lentes_pasta', 'Lentes azules de pasta', 60, parte: Parte.cara),
+    Cosa('monoculo', 'Monóculo', 90, parte: Parte.cara),
+    Cosa('antifaz_dormir', 'Antifaz para dormir', 50, parte: Parte.cara),
+    Cosa('audifonos', 'Audífonos', 80, parte: Parte.cabeza),
+    Cosa('cuernos_reno', 'Cuernitos de reno', 60, parte: Parte.cabeza),
+    Cosa('tiara', 'Tiara de estrellas', 90, parte: Parte.cabeza),
+    Cosa('girasol', 'Girasol en la oreja', 45, parte: Parte.cabeza),
+    Cosa('collar_perlas', 'Collar de perlas', 90, parte: Parte.cuello),
+    Cosa('corbata', 'Corbata azul', 50, parte: Parte.cuello),
+    Cosa('collar_corazon', 'Collar con corazón', 60, parte: Parte.cuello),
+    Cosa('collar_estrella', 'Collar con estrellita', 60, parte: Parte.cuello),
+
+    // Accesorios chiquitos para los gatitos bebés (`mini_`, ver
+    // [Cosa.paraBebe]).
+    Cosa('mini_lentes', 'Lentitos para bebé', 40, parte: Parte.cara),
+    Cosa('mini_lentes_sol', 'Lentitos de sol para bebé', 50, parte: Parte.cara),
+    Cosa('mini_lacito', 'Lacito para bebé', 30, parte: Parte.cabeza),
+    Cosa('mini_corona', 'Coronita para bebé', 60, parte: Parte.cabeza),
+    Cosa('mini_gorrito', 'Gorrito para bebé', 40, parte: Parte.cabeza),
+    Cosa('mini_flor', 'Florcita para bebé', 30, parte: Parte.cabeza),
+    Cosa('mini_cascabel', 'Cascabel para bebé', 35, parte: Parte.cuello),
+    Cosa('mini_bufanda', 'Bufandita para bebé', 40, parte: Parte.cuello),
   ];
 
   static Cosa? porId(String? id) {
@@ -2808,7 +3049,11 @@ class Catalogo {
   static List<Cosa> de(Lugar lugar) =>
       cosas.where((c) => c.lugar == lugar).toList();
 
-  static List<Cosa> get ropa => cosas.where((c) => c.esRopa).toList();
+  static List<Cosa> get ropa =>
+      cosas.where((c) => c.esRopa && !c.paraBebe).toList();
+
+  /// Los accesorios para los gatitos bebés.
+  static List<Cosa> get ropaBebe => cosas.where((c) => c.paraBebe).toList();
 
   /// La cosa que abre [cuarto] (null para la sala, que ya viene).
   static Cosa? abre(Cuarto cuarto) => porId(cuarto.idCompra);
@@ -2849,6 +3094,7 @@ class EstadoCasita {
     this.ropa = const {},
     this.ropaDueno = const {},
     this.foto,
+    this.fotoJpg,
     this.regalos = const {},
     this.meta,
     this.ahorrado = 0,
@@ -2864,9 +3110,26 @@ class EstadoCasita {
     this.reparto,
     this.olla,
     this.libro = const {},
+    this.pan,
+    this.maceta = Maceta.nueva,
+    this.antojo,
+    this.oferta,
   });
 
   static const vacio = EstadoCasita();
+
+  /// El pan desde cero: la masa que amasaron y que está creciendo (null si
+  /// no hay).
+  final PanCasero? pan;
+
+  /// La maceta que crece cuando la riegan los dos en la semana.
+  final Maceta maceta;
+
+  /// Lo que a uno se le antojó y le pidió a la pareja (null si nada).
+  final Antojo? antojo;
+
+  /// El día (hora universal) en que ya aprovecharon la oferta de la tienda.
+  final String? oferta;
 
   /// Monedero compartido de la pareja.
   final int pescaditos;
@@ -2894,6 +3157,31 @@ class EstadoCasita {
   /// Su foto pixelada para el cuadro: [Casita.fotoAncho] × [Casita.fotoAlto]
   /// colores ARGB, fila por fila. `null` si no subieron ninguna.
   final List<int>? foto;
+
+  /// Su foto de verdad para el cuadro (JPG chiquito, sin pixelar). Si está,
+  /// se usa en vez de [foto].
+  final Uint8List? fotoJpg;
+
+  /// Hay alguna foto en el cuadro (de verdad o pixelada, de antes).
+  bool get hayFoto => fotoJpg != null || foto != null;
+
+  /// La última foto leída: así no se vuelve a decodificar (ni parpadea) cada
+  /// vez que cambia otra cosa del estado.
+  static String? _ultimoJpg;
+  static Uint8List? _ultimosBytes;
+
+  static Uint8List? _bytesDe(Object? b64) {
+    if (b64 is! String || b64.isEmpty) return null;
+    if (b64 == _ultimoJpg) return _ultimosBytes;
+    try {
+      final bytes = base64Decode(b64);
+      _ultimoJpg = b64;
+      _ultimosBytes = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Regalos sorpresa todavía envueltos, por id de la [Cosa].
   final Map<String, Regalo> regalos;
@@ -3202,6 +3490,10 @@ class EstadoCasita {
       },
       reparto: d['reparto'] as String?,
       olla: Olla.fromMap(d['cocinando']),
+      pan: PanCasero.fromMap(d['pan']),
+      maceta: Maceta.fromMap(d['maceta']),
+      antojo: Antojo.fromMap(d['antojo']),
+      oferta: d['oferta'] as String?,
       libro: {
         for (final e in ((d['libro'] as Map?) ?? const {}).entries)
           if (Receta.values.asNameMap()[e.key] case final r?)
@@ -3217,6 +3509,7 @@ class EstadoCasita {
           l.cast<int>(),
         _ => null,
       },
+      fotoJpg: _bytesDe(d['fotoJpg']),
     );
   }
 
@@ -3268,14 +3561,26 @@ class EstadoCasita {
   Cosa? prenda(String gatito, Parte parte) {
     final cosa = Catalogo.porId(ropa[gatito]?[parte.name]);
     if (cosa == null || !cosa.esRopa || !tiene(cosa)) return null;
+    if (cosa.paraBebe != gatito.startsWith('bebe_')) return null;
     final dueno = ropaDueno[cosa.id];
     return dueno == null || dueno == gatito ? cosa : null;
   }
 
   /// ¿Algún gatito lleva puesta esta prenda?
   List<String> quienLleva(Cosa c) => [
-    for (final g in const ['naranja', 'blanco'])
+    for (final g in quienesPuedenUsar(c))
       if (prenda(g, c.parte!)?.id == c.id) g,
+  ];
+
+  /// Quiénes se pueden poner [c]: los gatitos grandes, o los bebés que
+  /// adoptaron si es un accesorio de bebé.
+  List<String> quienesPuedenUsar(Cosa c) =>
+      c.paraBebe ? [for (final b in bebes) b.id] : const ['naranja', 'blanco'];
+
+  /// Lo que lleva puesto el gatito bebé [bebe] (de la cabeza al cuello).
+  List<Cosa> accesoriosDe(Cosa bebe) => [
+    for (final p in const [Parte.cuello, Parte.cara, Parte.cabeza])
+      ?prenda(bebe.id, p),
   ];
 
   bool enUso(Cosa c) => c.esRopa
@@ -3636,12 +3941,19 @@ class Movimiento {
   static const rompecabezas = 'rompe';
   static const sudoku = 'sudoku';
   static const telefono = 'telefono';
+  static const palabra = 'palabra';
+  static const verdades = 'verdades';
+  static const rapido = 'rapido';
+  static const cuatro = 'cuatro';
+  static const escondidas = 'escondidas';
   static const rachaJuegos = 'rachajuegos';
   static const pomodoro = 'pomodoro';
   static const racha = 'racha';
   static const compra = 'compra';
   static const carta = 'carta';
   static const reparto = 'reparto';
+  static const mercado = 'mercado';
+  static const antojo = 'antojo';
 
   final String id;
   final String tipo;
@@ -3677,6 +3989,11 @@ class Movimiento {
     rompecabezas => 'armó un rompecabezas',
     sudoku => 'completó un sudoku',
     telefono => 'jugó al teléfono descompuesto',
+    palabra => 'jugó la palabra del día',
+    verdades => 'jugó a dos verdades y una mentira',
+    rapido => 'jugó a responde rápido',
+    cuatro => 'jugó a cuatro en línea',
+    escondidas => 'jugó a las escondidas',
     rachaJuegos => 'jugaron juntos varios días seguidos (bonus)',
     pomodoro => 'completó un pomodoro',
     racha => 'llegó a una racha nueva (bonus)',
@@ -3688,6 +4005,11 @@ class Movimiento {
     },
     carta => 'mandó una carta sorpresa',
     reparto => 'le pagó al repartidor la caja de la semana',
+    mercado => switch (Ingrediente.values.asNameMap()[ref]) {
+      final i? => 'compró ${i.uno} en el mercadito',
+      null => 'compró algo en el mercadito',
+    },
+    antojo => 'cumplieron un antojo cocinando juntos (bonus)',
     _ => '',
   };
 }
@@ -3797,6 +4119,49 @@ class PaseoBebe {
 
 /// Algo en la olla: uno de los dos empezó a cocinar [receta] y falta que el
 /// otro le ayude picando para que salga (`casita/estado.cocinando`).
+/// Un antojo: uno le pide a la pareja un plato ("se me antoja sopa de
+/// tomate"). Si lo cocinan juntos, ganan [bonus] pescaditos extra.
+class Antojo {
+  const Antojo({
+    required this.id,
+    required this.receta,
+    required this.de,
+    required this.en,
+  });
+
+  /// Los pescaditos extra al cumplirlo.
+  static const bonus = 15;
+
+  final String id;
+  final Receta receta;
+
+  /// uid de quien tiene el antojo.
+  final String de;
+
+  /// Cuándo lo pidió (milisegundos).
+  final int en;
+
+  Map<String, Object> datos() => {
+    'id': id,
+    'receta': receta.name,
+    'nombre': receta.nombre,
+    'de': de,
+    'en': en,
+  };
+
+  static Antojo? fromMap(Object? m) => switch (m) {
+    {
+      'id': final String id,
+      'receta': final String r,
+      'de': final String de,
+      'en': final num en,
+    }
+        when Receta.values.asNameMap()[r] != null =>
+      Antojo(id: id, receta: Receta.values.byName(r), de: de, en: en.toInt()),
+    _ => null,
+  };
+}
+
 class Olla {
   const Olla({
     required this.id,
@@ -3850,5 +4215,123 @@ class EntradaLibro {
         ultima: DateTime.fromMillisecondsSinceEpoch(u.toInt()),
       ),
     _ => null,
+  };
+}
+
+/// El pan desde cero (`casita/estado.pan`): uno lo amasa, la masa crece
+/// unas horas y después cualquiera de los dos lo hornea.
+class PanCasero {
+  const PanCasero({required this.de, required this.en});
+
+  /// Cuánto tarda en crecer la masa.
+  static const crece = Duration(hours: 3);
+
+  /// uid de quien lo amasó.
+  final String de;
+
+  /// Cuándo lo amasó (milisegundos).
+  final int en;
+
+  DateTime get amasado => DateTime.fromMillisecondsSinceEpoch(en);
+  DateTime get creceEn => amasado.add(crece);
+
+  /// ¿Ya creció la masa?
+  bool listo(DateTime ahora) => !ahora.isBefore(creceEn);
+
+  /// Cuánto falta para que crezca (cero si ya creció).
+  Duration falta(DateTime ahora) =>
+      listo(ahora) ? Duration.zero : creceEn.difference(ahora);
+
+  /// "2 h 10 min", "25 min", "menos de un minuto".
+  static String texto(Duration d) {
+    final h = d.inHours;
+    final m = d.inMinutes % 60;
+    if (h == 0 && m == 0) return 'menos de un minuto';
+    if (h == 0) return '$m min';
+    if (m == 0) return '$h h';
+    return '$h h $m min';
+  }
+
+  static PanCasero? fromMap(Object? m) => switch (m) {
+    {'de': final String de, 'en': final num en} => PanCasero(
+      de: de,
+      en: en.toInt(),
+    ),
+    _ => null,
+  };
+}
+
+/// La maceta de la casita (`casita/estado.maceta`): cada uno la riega una
+/// vez por semana; cuando la regaron los dos, crece un poquito.
+class Maceta {
+  const Maceta({this.etapa = 0, this.semana, this.regaron = const []});
+
+  static const nueva = Maceta();
+
+  /// Cuántas veces creció (0 = tierra con semilla). Desde [conFlor] ya
+  /// tiene flor, y cada semana más le sale otra.
+  final int etapa;
+
+  /// La semana (lunes "yyyy-MM-dd") de [regaron].
+  final String? semana;
+
+  /// Quiénes la regaron esa semana (uids).
+  final List<String> regaron;
+
+  static const conFlor = 4;
+
+  static const nombres = [
+    'Una semillita',
+    'Un brote',
+    'Unas hojitas',
+    'Una plantita',
+    'Una flor',
+  ];
+
+  /// "Una flor", "3 flores"…
+  String get nombre {
+    if (etapa < conFlor) return nombres[etapa];
+    final flores = etapa - conFlor + 1;
+    return flores == 1 ? 'Una flor' : '$flores flores';
+  }
+
+  /// Quiénes ya la regaron en la semana de [hoy].
+  List<String> regaronEn(DateTime hoy) =>
+      semana == Repartidor.semana(hoy) ? regaron : const [];
+
+  /// ¿[uid] ya la regó esta semana?
+  bool yaRego(String uid, DateTime hoy) => regaronEn(hoy).contains(uid);
+
+  /// La maceta después de que [uid] la riega [hoy]. Crece cuando la
+  /// regaron todos los de [miembros] esa semana (uno solo si no tienen
+  /// pareja). Null si ya la había regado esta semana.
+  Maceta? regar(String uid, DateTime hoy, List<String> miembros) {
+    if (yaRego(uid, hoy)) return null;
+    final antes = regaronEn(hoy);
+    final ahora = [...antes, uid];
+    bool todos(List<String> r) =>
+        (miembros.isEmpty ? [uid] : miembros).every(r.contains);
+    return Maceta(
+      etapa: !todos(antes) && todos(ahora) ? etapa + 1 : etapa,
+      semana: Repartidor.semana(hoy),
+      regaron: ahora,
+    );
+  }
+
+  Map<String, Object> datos() => {
+    'etapa': etapa,
+    'semana': ?semana,
+    'regaron': regaron,
+  };
+
+  static Maceta fromMap(Object? m) => switch (m) {
+    {'etapa': final num e} => Maceta(
+      etapa: e.toInt().clamp(0, 999),
+      semana: m['semana'] as String?,
+      regaron: [
+        for (final u in (m['regaron'] as List?) ?? const []) ?u as String?,
+      ],
+    ),
+    _ => nueva,
   };
 }

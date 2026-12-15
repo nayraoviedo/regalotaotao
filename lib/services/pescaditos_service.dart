@@ -8,6 +8,7 @@ import '../models/casita.dart';
 import '../models/dibujo.dart';
 import '../models/juegos.dart';
 import '../models/juntos.dart';
+import '../models/mercadito.dart';
 import '../models/sudoku.dart';
 import 'db.dart';
 import 'notify_service.dart';
@@ -464,8 +465,12 @@ class PescaditosService {
     Regalo? regalo,
     bool aprobada = false,
     String? compraId,
+    String? oferta,
   }) async {
     final estadoRef = _estado(coupleId);
+    // La oferta del día: con descuento y una vez al día.
+    final precio = oferta != null ? OfertaDelDia.precio(cosa) : cosa.precio;
+    if (oferta != null) compraId = 'oferta_$oferta';
     final movId = compraId != null
         ? 'compra_${cosa.id}_$compraId'
         : (cosa.esComida || cosa.semilla)
@@ -491,7 +496,8 @@ class PescaditosService {
       final esMeta = d['meta'] == cosa.id;
       final ahorrado = esMeta ? 0 : (d['ahorrado'] as num?)?.toInt() ?? 0;
       final libres = hay - ahorrado;
-      if (libres < cosa.precio) throw SinPescaditos(cosa.precio - libres);
+      if (oferta != null && d['oferta'] == oferta) return;
+      if (libres < precio) throw SinPescaditos(precio - libres);
       final porciones =
           (d['comidas'] as Map?)?[cosa.id] as num? ??
           ((d['tenemos'] as List?)?.contains(cosa.id) == true ? 1 : 0);
@@ -499,15 +505,17 @@ class PescaditosService {
       tx.set(movRef, {
         'tipo': Movimiento.compra,
         'uid': uid,
-        'cantidad': -cosa.precio,
+        'cantidad': -precio,
         'ref': cosa.id,
         if (regalo != null) 'regalo': true,
+        if (oferta != null) 'oferta': true,
         'creadoEn': FieldValue.serverTimestamp(),
       });
       final cambios = <String, Object?>{
-        'pescaditos': hay - cosa.precio,
+        'pescaditos': hay - precio,
         'ultimoMov': movRef.id,
         'tenemos': FieldValue.arrayUnion([cosa.id]),
+        'oferta': ?oferta,
         // Al comprar lo que se había propuesto, la propuesta se cierra.
         if (cierraPropuesta) 'propuesta': FieldValue.delete(),
         // Compraron la meta: la alcancía se vacía.
@@ -741,6 +749,58 @@ class PescaditosService {
     });
   }
 
+  /// Compran un [ingrediente] suelto en el mercadito
+  /// ([Mercadito.precio] pescaditos) y va a la despensa. Lanza
+  /// [SinPescaditos] si no alcanza.
+  Future<void> comprarEnMercado(
+    String coupleId,
+    String uid,
+    Ingrediente ingrediente,
+  ) async {
+    final ref = _estado(coupleId);
+    final precio = Mercadito.precio(ingrediente);
+    final movRef = _movs(coupleId).doc(
+      'mercado_${ingrediente.name}_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await Db.instance.runTransaction((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      // Lo apartado en la alcancía no se toca.
+      if (estado.libres < precio) throw SinPescaditos(precio - estado.libres);
+      tx.set(movRef, {
+        'tipo': Movimiento.mercado,
+        'uid': uid,
+        'cantidad': -precio,
+        'ref': ingrediente.name,
+        'creadoEn': FieldValue.serverTimestamp(),
+      });
+      tx.set(ref, {
+        'pescaditos': estado.pescaditos - precio,
+        'ultimoMov': movRef.id,
+        'despensa': {ingrediente.name: estado.hay(ingrediente) + 1},
+      }, SetOptions(merge: true));
+    });
+  }
+
+  /// [uid] tiene antojo de [receta] y se lo pide a la pareja (reemplaza el
+  /// antojo anterior, si había).
+  Future<void> pedirAntojo(String coupleId, String uid, Receta receta) async {
+    final ahora = DateTime.now().millisecondsSinceEpoch;
+    final antojo = Antojo(
+      id: '${receta.name}_$ahora',
+      receta: receta,
+      de: uid,
+      en: ahora,
+    );
+    await _estado(coupleId)
+        .set({'antojo': antojo.datos()}, SetOptions(merge: true));
+    NotifyService.instance.send(NotifyKind.antojo, coupleId, 'estado');
+  }
+
+  /// Ya no se les antoja (o lo cocinaron sin cocinar juntos).
+  Future<void> quitarAntojo(String coupleId) =>
+      _estado(coupleId)
+          .set({'antojo': FieldValue.delete()}, SetOptions(merge: true));
+
   /// Lo que se guarda al cocinar [receta]: se gasta de la despensa, es lo
   /// que comen y se anota en el libro de recetas.
   static Map<String, Object?> _alCocinar(EstadoCasita estado, Receta receta) {
@@ -833,9 +893,28 @@ class PescaditosService {
         }, SetOptions(merge: true));
         return null;
       }
+      // Si era lo que a uno se le antojaba, ganan el bonus del antojo.
+      final antojo = estado.antojo?.receta == olla.receta
+          ? estado.antojo
+          : null;
+      final movRef = _movs(coupleId).doc('antojo_${antojo?.id}');
+      if (antojo != null) {
+        tx.set(movRef, {
+          'tipo': Movimiento.antojo,
+          'uid': uid,
+          'cantidad': Antojo.bonus,
+          'ref': antojo.id,
+          'creadoEn': FieldValue.serverTimestamp(),
+        });
+      }
       tx.set(ref, {
         ..._alCocinar(estado, olla.receta),
         'cocinando': FieldValue.delete(),
+        if (antojo != null) ...{
+          'antojo': FieldValue.delete(),
+          'pescaditos': estado.pescaditos + Antojo.bonus,
+          'ultimoMov': movRef.id,
+        },
       }, SetOptions(merge: true));
       return olla.receta;
     });
@@ -849,6 +928,72 @@ class PescaditosService {
   Future<void> apagarOlla(String coupleId) =>
       _estado(coupleId)
           .set({'cocinando': FieldValue.delete()}, SetOptions(merge: true));
+
+  /// Pan desde cero, paso 1: [uid] amasó la masa (gasta lo de la
+  /// despensa) y queda creciendo [PanCasero.crece]. Cuando crece, el
+  /// Worker les avisa a los dos (`avisarPan`). Devuelve false si no
+  /// alcanza o ya hay una masa.
+  Future<bool> amasarPan(String coupleId, String uid) async {
+    final ref = _estado(coupleId);
+    const receta = Receta.panCasero;
+    return Db.instance.runTransaction((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      if (!estado.puedeCocinar(receta) || estado.pan != null) return false;
+      final ahora = DateTime.now();
+      tx.set(ref, {
+        'despensa': {
+          for (final e in receta.ingredientes.entries)
+            e.key.name: estado.hay(e.key) - e.value,
+        },
+        'pan': {'de': uid, 'en': ahora.millisecondsSinceEpoch},
+        'avisarPan': Timestamp.fromDate(ahora.add(PanCasero.crece)),
+      }, SetOptions(merge: true));
+      return true;
+    });
+  }
+
+  /// Pan desde cero, paso 2: la masa ya creció y [uid] la hornea. Sale el
+  /// pan casero (los gatitos lo comen y se anota en el libro). Devuelve
+  /// false si todavía no creció o ya lo hornearon.
+  Future<bool> hornearPan(String coupleId, String uid) async {
+    final ref = _estado(coupleId);
+    const receta = Receta.panCasero;
+    final pan = await Db.instance.runTransaction<PanCasero?>((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      final pan = estado.pan;
+      if (pan == null || !pan.listo(DateTime.now())) return null;
+      final cocinar = _alCocinar(estado, receta)..remove('despensa');
+      tx.set(ref, {
+        ...cocinar,
+        'pan': FieldValue.delete(),
+        'avisarPan': FieldValue.delete(),
+      }, SetOptions(merge: true));
+      return pan;
+    });
+    if (pan != null) {
+      unawaited(
+        ResumenService.instance.platoCocinado(coupleId, juntos: pan.de != uid),
+      );
+    }
+    return pan != null;
+  }
+
+  /// [uid] riega la maceta (una vez por semana cada uno). Devuelve la
+  /// maceta nueva, o null si ya la había regado esta semana.
+  Future<Maceta?> regarMaceta(
+    String coupleId,
+    String uid,
+    List<String> miembros,
+  ) async {
+    final ref = _estado(coupleId);
+    return Db.instance.runTransaction<Maceta?>((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      final nueva = estado.maceta.regar(uid, DateTime.now(), miembros);
+      if (nueva == null) return null;
+      tx.set(ref, {'maceta': nueva.datos()}, SetOptions(merge: true));
+      return nueva;
+    });
+  }
 
   /// Le pone nombre a un gatito bebé adoptado.
   Future<void> nombrarBebe(String coupleId, Cosa bebe, String nombre) =>
@@ -986,10 +1131,12 @@ class PescaditosService {
     });
   }
 
-  /// Pone su foto pixelada en el cuadro (o la quita, con `null`).
-  Future<void> ponerFoto(String coupleId, List<int>? foto) =>
-      _estado(coupleId)
-          .set({'foto': foto ?? FieldValue.delete()}, SetOptions(merge: true));
+  /// Pone su foto (el JPG en base64, sin pixelar) en el cuadro, o la quita
+  /// con `null`. La foto pixelada de antes se borra.
+  Future<void> ponerFoto(String coupleId, String? jpg) => _estado(coupleId).set(
+    {'fotoJpg': jpg ?? FieldValue.delete(), 'foto': FieldValue.delete()},
+    SetOptions(merge: true),
+  );
 
   /// Le pone (o quita, con `null`) una prenda a [gatito]. Si la prenda es
   /// vieja y no tenía dueño, el primero que se la pone se queda con ella.

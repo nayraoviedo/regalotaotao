@@ -95,6 +95,48 @@ export default {
 
 // Nombres de lo que se compra en la casita (lib/models/casita.dart).
 const NOMBRES_CASITA = {
+  alfombra_estrellas: "la alfombra de estrellas",
+  alfombra_menta: "la alfombra menta",
+  alfombra_rayas_amarilla: "la alfombra a rayas amarillas",
+  sofa_durazno: "sofá durazno",
+  pared_rayas_amarillas: "la pared de rayas amarillas",
+  mesa_durazno: "la mesa durazno",
+  mesa_verde: "la mesa verde",
+  repisa_frutas: "la repisa con frutero",
+  piso_cocina_menta: "el piso menta de la cocina",
+  cama_durazno: "la cama durazno",
+  cama_marino: "la cama azul marino",
+  ropero_amarillo: "ropero amarillo",
+  ropero_celeste: "ropero celeste",
+  cuadro_sol: "el cuadro del sol",
+  cuadro_corazones: "el cuadro de corazones",
+  tina_celeste: "la tina celeste",
+  toallas_colores: "toallas de colores",
+  tapete_estrellas: "el tapete de estrellas",
+  camita_amarilla: "una camita cojín amarilla",
+  camita_menta: "una camita cojín menta",
+  lentes_redondos: "unos lentes redondos dorados",
+  lentes_corazon: "unos lentes de corazón",
+  lentes_estrella: "unos lentes de estrella",
+  lentes_pasta: "unos lentes azules de pasta",
+  monoculo: "un monóculo",
+  antifaz_dormir: "un antifaz para dormir",
+  audifonos: "unos audífonos",
+  cuernos_reno: "unos cuernitos de reno",
+  tiara: "una tiara de estrellas",
+  girasol: "un girasol para la oreja",
+  collar_perlas: "un collar de perlas",
+  corbata: "una corbata azul",
+  collar_corazon: "un collar con corazón",
+  collar_estrella: "un collar con estrellita",
+  mini_lentes: "unos lentitos para bebé",
+  mini_lentes_sol: "unos lentitos de sol para bebé",
+  mini_lacito: "un lacito para bebé",
+  mini_corona: "una coronita para bebé",
+  mini_gorrito: "un gorrito para bebé",
+  mini_flor: "una florcita para bebé",
+  mini_cascabel: "un cascabel para bebé",
+  mini_bufanda: "una bufandita para bebé",
   pared_rosa: "la pared rosa con lunares",
   pared_menta: "la pared menta",
   pared_estrellas: "la pared de noche estrellada",
@@ -489,13 +531,33 @@ const NOMBRES_CASITA = {
 // Cada tipo dice en qué colección está el documento, quién debe haberlo
 // creado, a quién va y qué texto se envía.
 const KINDS = {
+  // Pregunta del día: avisa cuando contesta el primero ("¿Y tú?") y cuando
+  // contesta el segundo (ya pueden ver la respuesta del otro).
   pregunta: {
     collection: "dailyAnswers",
-    check: (d, uid, partner) => Boolean(d.answers?.[uid]) && !d.answers?.[partner],
+    check: (d, uid) => Boolean(d.answers?.[uid]),
+    // "enviado" es la clave de siempre para el primer aviso.
+    dedupeKey: (d) =>
+      Object.values(d.answers || {}).filter(Boolean).length >= 2 ? "ambos" : "enviado",
+    message: (name, d) =>
+      Object.values(d.answers || {}).filter(Boolean).length >= 2
+        ? {
+            title: "💌 Pregunta del día",
+            body: `${name} también respondió la pregunta de hoy. Entra a ver qué dijo 💌`,
+          }
+        : {
+            title: "💌 Pregunta del día",
+            body: `${name} ya contestó la pregunta de hoy. ¿Y tú? 💌`,
+          },
+  },
+  // Un plan nuevo en el calendario de los dos.
+  plan: {
+    collection: "planes",
+    check: (d, uid) => d.creadoPor === uid,
     dedupeKey: () => "enviado",
-    message: (name) => ({
-      title: "💌 Pregunta del día",
-      body: `${name} ya contestó la pregunta de hoy. ¿Y tú? 💌`,
+    message: (name, d) => ({
+      title: d.tipo === "vernos" ? "💞 ¡Un plan para verse!" : "📅 Un plan nuevo",
+      body: `${name} agregó al calendario: ${String(d.titulo || "un plan").slice(0, 60)}`,
     }),
   },
   missYou: {
@@ -617,8 +679,8 @@ const KINDS = {
       d.regalo === true
         ? { title: "🎁 Un regalo sorpresa", body: `${name} te dejó un regalo envuelto en la casita. ¡Ábrelo!` }
         : {
-            title: "🏠 Algo nuevo en la casita",
-            body: `${name} compró ${NOMBRES_CASITA[d.ref] || "algo"} para los gatitos`,
+            title: d.oferta === true ? "🏷️ ¡Aprovecharon la oferta!" : "🏠 Algo nuevo en la casita",
+            body: `${name} compró ${NOMBRES_CASITA[d.ref] || "algo"} para los gatitos${d.oferta === true ? " con la oferta del día" : ""}`,
           },
   },
   // Compra grande que espera la aprobación de la pareja (casita/estado).
@@ -631,14 +693,26 @@ const KINDS = {
       body: `${name} quiere comprar ${NOMBRES_CASITA[d.propuesta.cosa] || "algo"} para la casita. ¿Le das el sí?`,
     }),
   },
-  // Cocinar juntos: uno puso algo en la olla y la pareja tiene que picar.
+  // Cocinar juntos: uno puso algo en la olla y la pareja ayuda (picar,
+  // amasar, licuar… según la receta).
   olla: {
     collection: "casita",
     check: (d, uid) => d.cocinando?.de === uid,
     dedupeKey: (d) => d.cocinando.id,
     message: (name, d) => ({
       title: "🍳 ¡A cocinar juntos!",
-      body: `${name} está cocinando ${d.cocinando.nombre || "algo rico"}. Ayúdale a picar para que salga 🔪`,
+      body: `${name} está cocinando ${d.cocinando.nombre || "algo rico"}. Ayúdale a ${pasoCocina(d.cocinando.receta)} para que salga 🍳`,
+    }),
+  },
+  // Antojo: uno le pide un plato a la pareja; si lo cocinan juntos ganan
+  // pescaditos extra.
+  antojo: {
+    collection: "casita",
+    check: (d, uid) => d.antojo?.de === uid,
+    dedupeKey: (d) => `antojo_${d.antojo.id}`,
+    message: (name, d) => ({
+      title: "🤤 Un antojo",
+      body: `A ${name} se le antoja ${d.antojo.nombre || "algo rico"}. Si lo cocinan juntos, ganan 15 pescaditos extra 🐟`,
     }),
   },
   // Juegos de pareja: al empezar una partida le toca a la pareja; cuando
@@ -737,7 +811,7 @@ const KINDS = {
     dedupeKey: (d) => `${d.estado}-${JSON.stringify(
       Object.entries(d.progreso || {}).sort(([a], [b]) => (a < b ? -1 : 1)),
     )}`,
-    message: (name, d) =>
+    message: (name, d, uid, partner) =>
       d.estado === "terminada"
         ? {
             title: "📞 ¡Ya pueden ver sus frases!",
@@ -746,12 +820,108 @@ const KINDS = {
         : Object.keys(d.progreso || {}).length === 0
           ? {
               title: "📞 ¿Un teléfono descompuesto?",
-              body: `${name} empezó una partida. Escribe una frase secreta`,
+              body:
+                (d.version || 1) >= 3
+                  ? `${name} empezó una partida. Entra a dibujar tu frase secreta`
+                  : `${name} empezó una partida. Escribe una frase secreta`,
             }
-          : {
-              title: "📞 ¡Te toca!",
-              body: `${name} ya hizo su parte del teléfono descompuesto`,
-            },
+          : { title: "📞 ¡Te toca!", body: textoTurnoTelefono(name, d, partner) },
+  },
+  // La palabra del día: quien terminó le avisa a su pareja (y cuando
+  // terminan los dos, ya pueden comparar).
+  palabra: {
+    collection: "palabras",
+    check: (d, uid) => terminoPalabra(d, uid),
+    dedupeKey: (d) => `termino-${JSON.stringify(
+      Object.keys(d.intentos || {}).filter((u) => terminoPalabra(d, u)).sort(),
+    )}`,
+    message: (name, d, uid, partner) => {
+      const mios = (d.intentos || {})[uid] || [];
+      const adivino = mios.includes(d.palabra);
+      if (terminoPalabra(d, partner)) {
+        return {
+          title: "🔤 ¡Ya pueden comparar!",
+          body: `${name} también terminó la palabra del día. Entra a ver sus tableros`,
+        };
+      }
+      return {
+        title: "🔤 La palabra del día",
+        body: adivino
+          ? `${name} adivinó la palabra de hoy en ${mios.length} ${mios.length === 1 ? "intento" : "intentos"}. ¿Y tú?`
+          : `${name} ya jugó la palabra de hoy. ¿Tú la sacas?`,
+      };
+    },
+  },
+  // Dos verdades y una mentira: al escribirlas le toca a la pareja; al
+  // adivinar, quien las escribió ve si cayó.
+  verdades: {
+    collection: "verdades",
+    check: (d, uid, partner) =>
+      (d.estado === "esperando" && d.de === uid) ||
+      (d.estado === "terminada" && d.de === partner),
+    dedupeKey: (d) => d.estado,
+    message: (name, d) =>
+      d.estado === "esperando"
+        ? {
+            title: "🤔 ¿Cuál es la mentira?",
+            body: `${name} escribió dos verdades y una mentira sobre sí. Entra a adivinar cuál es la mentira`,
+          }
+        : d.respuesta === d.mentira
+          ? { title: "🤔 ¡Te descubrió!", body: `${name} descubrió cuál era tu mentira` }
+          : { title: "🤔 ¡Cayó!", body: `${name} no descubrió tu mentira. Entra a ver qué eligió` },
+  },
+  // Responde rápido: quien termina sus 5 respuestas le avisa a su pareja
+  // (que le toca, o que ya pueden ver en cuántas coincidieron).
+  rapido: {
+    collection: "rapido",
+    check: (d, uid) =>
+      d.respuestas != null && typeof d.respuestas === "object" && uid in d.respuestas,
+    dedupeKey: (d) => d.estado,
+    message: (name, d) =>
+      d.estado === "terminada"
+        ? {
+            title: "⚡ Responde rápido",
+            body: `${name} también respondió. Entra a ver en cuántas coincidieron`,
+          }
+        : {
+            title: "⚡ Responde rápido",
+            body: `${name} ya respondió las 5 categorías. ¡Te toca! ¿Piensan igual?`,
+          },
+  },
+  // Cuatro en línea: después de cada jugada, le toca a la pareja.
+  cuatro: {
+    collection: "cuatro",
+    check: (d, uid) => {
+      const n = Array.isArray(d.jugadas) ? d.jugadas.length : 0;
+      if (n === 0) return false;
+      // Quien empezó mueve en los turnos pares (la jugada 1, 3, 5…).
+      return (n % 2 === 1) === (d.por === uid);
+    },
+    dedupeKey: (d) => String(Array.isArray(d.jugadas) ? d.jugadas.length : 0),
+    message: (name, d, uid) =>
+      d.estado === "terminada"
+        ? d.ganador === uid
+          ? { title: "🐱 Cuatro en línea", body: `${name} juntó cuatro y ganó la partida. ¿La revancha?` }
+          : { title: "🐱 Cuatro en línea", body: `Quedaron en empate con ${name}. ¿Otra?` }
+        : { title: "🐱 Cuatro en línea", body: `${name} ya jugó. ¡Te toca!` },
+  },
+  // Escondidas: al esconder al bebé le toca a la pareja buscarlo; al
+  // terminar, quien lo escondió ve si lo encontraron.
+  escondidas: {
+    collection: "escondidas",
+    check: (d, uid, partner) =>
+      (d.estado === "buscando" && d.por === uid) ||
+      (d.estado === "terminada" && d.por === partner),
+    dedupeKey: (d) => d.estado,
+    message: (name, d) =>
+      d.estado === "buscando"
+        ? {
+            title: "🙈 ¿Dónde está el gatito?",
+            body: `${name} escondió a un gatito bebé en la casita. ¡Búscalo!`,
+          }
+        : Array.isArray(d.intentos) && d.intentos.includes(d.escondite)
+          ? { title: "🙈 ¡Lo encontró!", body: `${name} encontró al gatito bebé en ${d.intentos.length} ${d.intentos.length === 1 ? "intento" : "intentos"}` }
+          : { title: "🙈 ¡No lo encontró!", body: `${name} no encontró al gatito bebé. ¡Buen escondite!` },
   },
   // Tu pareja abrió la nota privada que le compartiste. Aquí quien llama
   // es quien la leyó, y el aviso va para quien la escribió.
@@ -838,6 +1008,42 @@ function regalosEspeciales(d) {
   return cosas.length === 1 ? cosas[0] : `${cosas.slice(0, -1).join(", ")} y ${cosas.at(-1)}`;
 }
 
+// Qué le toca hacer a quien recibe el aviso del teléfono (versión 3: el
+// turno que sigue es el número de turnos que ya hizo).
+// Lo que hace la pareja para ayudar a cocinar cada receta (igual que
+// `PasoCocina` en lib/models/casita.dart). Lo que no está aquí se pica.
+const PASOS_COCINA = {
+  amasar: ["pizzaTomate", "pizzaMargarita", "pizzaCuatroQuesos", "pizzaPepperoni", "pizzaVegetariana", "pizzaPollo", "pizzaAjo", "pizzaBerenjena", "panAjo", "panNavidad", "rollosCanela", "rollosCanelaGlaseado", "rollosCanelaChocolate", "rollosCanelaMiel", "rollosCanelaCalabaza", "rollosCanelaFresa", "rollosCanelaArandano", "galletas", "galletasChocolate", "galletasJengibre", "galletasNavidad", "pastelesLuna", "pastelesLunaFresa", "mochiFresa", "nianGao", "quiche", "tartaFresa", "pieCalabaza", "panCasero"],
+  licuar: ["batidoFresa", "jugoSandia", "smoothieArandanos", "gazpacho", "heladoSandia"],
+  voltear: ["panquequesArandanos", "crepasFresa", "wafflesFresa", "tortillaPapa", "panFrances", "omelette", "hamburguesa"],
+  revolver: ["sopaTomate", "cremaCalabaza", "sopaQuinua", "guisoArvejas", "sopaVerduras", "minestrone", "sopaCebolla", "sopaPollo", "sopaFideo", "cremaVerduras", "sopaMiso", "cremaZanahoria", "sopaAjo", "risotto", "congee", "ramen", "goulash", "curryCalabaza", "arrozLeche", "ponche", "purePapas"],
+  enrollar: ["dumplings", "zongziSalado", "zongziDulce", "sushi", "rollitosPrimavera", "tangyuan", "enchiladas"],
+};
+
+export function pasoCocina(receta) {
+  for (const [paso, recetas] of Object.entries(PASOS_COCINA)) {
+    if (recetas.includes(receta)) return paso;
+  }
+  return "picar";
+}
+
+// ¿[uid] ya terminó la palabra del día? (la adivinó o usó sus 6 intentos)
+export function terminoPalabra(d, uid) {
+  const l = (d.intentos || {})[uid] || [];
+  return l.length >= 6 || (l.length > 0 && l[l.length - 1] === d.palabra);
+}
+
+export function textoTurnoTelefono(name, d, destino) {
+  if ((d.version || 1) < 3) return `${name} ya hizo su parte del teléfono descompuesto`;
+  const turno = (d.progreso || {})[destino] || 0;
+  return [
+    `${name} ya dibujó su frase. Entra a dibujar la tuya`,
+    `${name} ya dibujó su frase. Entra a ver su dibujo y descríbelo`,
+    `${name} describió tu dibujo. Entra a dibujar lo que dijo`,
+    `${name} ya hizo su último dibujo. Entra a adivinar su frase secreta`,
+  ][Math.min(turno, 3)];
+}
+
 async function handleNotify(sa, uid, kind, coupleId, docId) {
   const spec = KINDS[kind];
   const fs = firestore(sa);
@@ -880,7 +1086,7 @@ async function handleNotify(sa, uid, kind, coupleId, docId) {
   const tokens = [...new Set((recipient?.data.fcmTokens || []).filter(Boolean))];
   if (tokens.length === 0) return { status: 200, body: { ok: true, enviados: 0 } };
 
-  const msg = spec.message(name, doc.data);
+  const msg = spec.message(name, doc.data, uid, partner);
   const results = await Promise.all(tokens.map((t) => sendPush(sa, t, msg)));
   const dead = tokens.filter((_, i) => results[i] === "dead");
   if (dead.length) await fs.removeFromArray(`users/${partner}`, "fcmTokens", dead);
@@ -906,6 +1112,7 @@ export async function cronRecordatorios(env, ahora = Date.now()) {
       buscar: fs.buscarVencidos,
       leer: fs.get,
       limpiar: (path, updateTime) => fs.setNull(path, "avisarEn", updateTime),
+      limpiarPan: (path, updateTime) => fs.setNull(path, "avisarPan", updateTime),
       avanzarCosecha: (path, valor, updateTime) =>
         fs.setTimestamp(path, "avisarCosecha", valor, updateTime),
       enviar: (uid, msg) => pushToUser(sa, fs, uid, msg),
@@ -1087,10 +1294,14 @@ function firestore(sa) {
     },
 
     // Notas de cualquier pareja o usuario cuyo `avisarEn` ya pasó (la
-    // casita usa `avisarCosecha`). Necesita el índice de grupo de
-    // colecciones de firestore.indexes.json.
-    async buscarVencidos(coleccion, hastaIso, limite) {
-      const campo = coleccion === "casita" ? "avisarCosecha" : "avisarEn";
+    // casita usa `avisarCosecha`, y "panes" es la casita por `avisarPan`).
+    // Necesita el índice de grupo de colecciones de firestore.indexes.json.
+    async buscarVencidos(nombre, hastaIso, limite) {
+      const coleccion = nombre === "panes" ? "casita" : nombre;
+      const campo =
+        nombre === "panes" ? "avisarPan"
+        : nombre === "casita" ? "avisarCosecha"
+        : "avisarEn";
       const res = await fetch(`${base}:runQuery`, {
         method: "POST",
         headers: await headers(),

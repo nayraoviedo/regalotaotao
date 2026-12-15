@@ -2,7 +2,7 @@
 // Correr con: npm test
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import worker, { cronRecordatorios } from "../src/index.js";
+import worker, { cronRecordatorios, pasoCocina } from "../src/index.js";
 
 const PROJECT = "proyecto-prueba";
 const alg = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
@@ -76,7 +76,8 @@ beforeEach(() => {
     "couples/c1/letters/l5": { from: "ana", to: "beto", cuando: "sea Qixi", fiesta: "qixi", avisarEn: null, openedAt: null },
     "couples/c1/casitaMovs/compra_sofa_azul": { uid: "ana", tipo: "compra", cantidad: -120, ref: "sofa_azul" },
     "couples/c1/casitaMovs/compra_cama_estrellas": { uid: "ana", tipo: "compra", cantidad: -150, ref: "cama_estrellas", regalo: true },
-    "couples/c1/casita/estado": { pescaditos: 400, propuesta: { id: "cuarto_jardin_1", cosa: "cuarto_jardin", de: "ana" }, cocinando: { id: "ramen_1", receta: "ramen", nombre: "ramen", de: "ana", en: 1 } },
+    "couples/c1/casita/estado": { pescaditos: 400, propuesta: { id: "cuarto_jardin_1", cosa: "cuarto_jardin", de: "ana" }, cocinando: { id: "ramen_1", receta: "ramen", nombre: "ramen", de: "ana", en: 1 }, antojo: { id: "sopaTomate_1", receta: "sopaTomate", nombre: "sopa de tomate", de: "ana", en: 1 } },
+    "couples/c1/casitaMovs/compra_lampara_oferta_2026-12-13": { uid: "ana", tipo: "compra", cantidad: -35, ref: "sofa_azul", oferta: true },
     "couples/c1/casitaMovs/pomodoro_a1": { uid: "ana", tipo: "pomodoro", cantidad: 10, ref: "a1" },
     "couples/c1/juegos/j1": { juego: "probable", por: "ana", terminada: false, preguntas: [1, 2, 3, 4, 5], respuestas: { ana: ["ana", "beto", "ana", "ana", "beto"] } },
     "couples/c1/dibujos/d1": { dibuja: "ana", palabra: "gato", clave: "gato", estado: "dibujando", mensajes: [] },
@@ -85,10 +86,24 @@ beforeEach(() => {
     "couples/c1/rompecabezas/r1": { por: "ana", estado: "terminada", orden: [] },
     "couples/c1/sudokus/s1": { por: "ana", estado: "jugando", nivel: "medio" },
     "couples/c1/telefonos/t0": { por: "ana", estado: "jugando", progreso: {} },
+    "couples/c1/palabras/p1": { palabra: "GATOS", estado: "jugando", intentos: { ana: ["MIMOS", "PATOS", "GATOS"], beto: ["NUBES"] } },
+    "couples/c1/palabras/p2": { palabra: "GATOS", estado: "terminada", intentos: { beto: ["GATOS"], ana: ["AAAAA", "AAAAA", "AAAAA", "AAAAA", "AAAAA", "AAAAA"] } },
+    "couples/c1/verdades/v1": { de: "ana", frases: ["a", "b", "c"], mentira: 1, estado: "esperando" },
+    "couples/c1/verdades/v2": { de: "beto", frases: ["a", "b", "c"], mentira: 2, respuesta: 2, estado: "terminada" },
+    "couples/c1/rapido/q1": { por: "beto", categorias: [0, 1, 2, 3, 4], estado: "jugando", respuestas: { ana: ["a", "b", "c", "d", "e"] } },
+    "couples/c1/rapido/q2": { por: "beto", categorias: [0, 1, 2, 3, 4], estado: "terminada", respuestas: { beto: ["a", "b", "c", "d", "e"], ana: ["a", "", "", "", ""] } },
+    "couples/c1/cuatro/k1": { por: "ana", jugadas: [3], estado: "jugando" },
+    "couples/c1/cuatro/k2": { por: "beto", jugadas: [3, 3, 4, 4, 5, 5, 6, 2], estado: "terminada", ganador: "ana" },
+    "couples/c1/escondidas/e1": { por: "ana", escondite: 4, bebe: "calico", intentos: [], estado: "buscando" },
+    "couples/c1/escondidas/e2": { por: "beto", escondite: 4, bebe: "calico", intentos: [0, 4], estado: "terminada" },
     "couples/c1/telefonos/t1": { por: "ana", estado: "jugando", progreso: { ana: 2, beto: 1 } },
     "couples/c1/telefonos/t2": { por: "ana", estado: "jugando", progreso: { ana: 1, beto: 2 } },
     "couples/c1/telefonos/t3": { por: "ana", estado: "terminada", progreso: { ana: 4, beto: 4 } },
+    "couples/c1/telefonos/v3a": { por: "ana", estado: "jugando", version: 3, progreso: {} },
+    "couples/c1/telefonos/v3b": { por: "ana", estado: "jugando", version: 3, progreso: { ana: 2, beto: 1 } },
+    "couples/c1/telefonos/v3c": { por: "ana", estado: "jugando", version: 3, progreso: { ana: 3, beto: 3 } },
     "couples/c1/juegos/j2": { juego: "adivina", por: "beto", terminada: true, preguntas: [1, 2, 3, 4, 5], respuestas: { beto: [0, 1, 2, 3, 0], ana: [0, 1, 3, 3, 1] } },
+    "couples/c1/planes/pl1": { titulo: "Nos vemos en el aeropuerto", tipo: "vernos", creadoPor: "ana" },
     "couples/c1/dailyAnswers/d1": { answers: { ana: "Hoy me gustó verte" } },
     "couples/c1/dailyAnswers/d2": { answers: { ana: "Hoy me gustó verte", beto: "Yo también" } },
     "couples/c1/dailyAnswers/d3": { answers: { beto: "Yo también" } },
@@ -172,7 +187,7 @@ async function call(body, token) {
   return { status: res.status, body: await res.json() };
 }
 
-test("pregunta del día: avisa una sola vez y solo si la pareja no contestó", async () => {
+test("pregunta del día: avisa al primero que contesta y al segundo, una vez cada uno", async () => {
   const ana = await idToken("ana");
   assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d1" }, ana)).status, 200);
   assert.deepEqual(sent.map((m) => [m.notification.title, m.notification.body]), [
@@ -180,11 +195,19 @@ test("pregunta del día: avisa una sola vez y solo si la pareja no contestó", a
   ]);
   assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d1" }, ana)).body.yaEnviado, true);
   assert.equal(sent.length, 1);
-  // Si la pareja ya contestó, no avisa.
-  assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d2" }, ana)).status, 403);
-  // Quien llama tampoco puede avisar con una respuesta ajena.
+  // Quien llama no puede avisar con una respuesta ajena.
   assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d3" }, ana)).status, 403);
   assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d1" }, await idToken("beto"))).status, 403);
+  // Si ya contestaron los dos, avisa que ya puede ver la respuesta.
+  docs["couples/c1/dailyAnswers/d1"].data.answers.beto = "Yo también";
+  docs["users/ana"].data.fcmTokens = ["tok-ana"];
+  const beto = await idToken("beto");
+  assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d1" }, beto)).status, 200);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].token, "tok-ana");
+  assert.equal(sent[1].notification.body, "Beto también respondió la pregunta de hoy. Entra a ver qué dijo 💌");
+  assert.equal((await call({ kind: "pregunta", coupleId: "c1", docId: "d1" }, beto)).body.yaEnviado, true);
+  assert.equal(sent.length, 2);
 });
 
 test("te extraño llega a la pareja y borra el token viejo", async () => {
@@ -264,12 +287,76 @@ test("compras de la casita avisan a la pareja", async () => {
   assert.equal((await call({ kind: "compra", coupleId: "c1", docId: "compra_sofa_azul" }, await idToken("beto"))).status, 403);
 });
 
-test("cocinar juntos: la pareja ayuda a picar", async () => {
+test("cocinar juntos: la pareja ayuda según la receta", async () => {
   const t = await idToken("ana");
   assert.equal((await call({ kind: "olla", coupleId: "c1", docId: "estado" }, t)).status, 200);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].notification.body, /^Ana está cocinando ramen\. Ayúdale a picar/);
+  assert.match(sent[0].notification.body, /^Ana está cocinando ramen\. Ayúdale a revolver/);
   assert.equal((await call({ kind: "olla", coupleId: "c1", docId: "estado" }, await idToken("beto"))).status, 403);
+});
+
+test("antojo: avisa a la pareja con el bonus", async () => {
+  assert.equal((await call({ kind: "antojo", coupleId: "c1", docId: "estado" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "antojo", coupleId: "c1", docId: "estado" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[0].notification.body,
+    "A Ana se le antoja sopa de tomate. Si lo cocinan juntos, ganan 15 pescaditos extra 🐟");
+});
+
+test("oferta del día: la compra lo dice", async () => {
+  assert.equal((await call({ kind: "compra", coupleId: "c1", docId: "compra_lampara_oferta_2026-12-13" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[0].notification.title, "🏷️ ¡Aprovecharon la oferta!");
+  assert.equal(sent[0].notification.body, "Ana compró el sofá azul para los gatitos con la oferta del día");
+});
+
+test("palabra del día: avisa al terminar y cuando terminan los dos", async () => {
+  assert.equal((await call({ kind: "palabra", coupleId: "c1", docId: "p1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "palabra", coupleId: "c1", docId: "p1" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[0].notification.body, "Ana adivinó la palabra de hoy en 3 intentos. ¿Y tú?");
+  assert.equal((await call({ kind: "palabra", coupleId: "c1", docId: "p2" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[1].notification.title, "🔤 ¡Ya pueden comparar!");
+});
+
+test("dos verdades y una mentira: avisa al escribirlas y al adivinar", async () => {
+  assert.equal((await call({ kind: "verdades", coupleId: "c1", docId: "v1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "verdades", coupleId: "c1", docId: "v1" }, await idToken("ana"))).status, 200);
+  assert.match(sent[0].notification.body, /^Ana escribió dos verdades y una mentira/);
+  // v2 la escribió Beto y Ana ya eligió: el aviso es para Beto.
+  assert.equal((await call({ kind: "verdades", coupleId: "c1", docId: "v2" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[1].notification.body, "Ana descubrió cuál era tu mentira");
+});
+
+test("responde rápido: avisa al responder", async () => {
+  assert.equal((await call({ kind: "rapido", coupleId: "c1", docId: "q1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "rapido", coupleId: "c1", docId: "q1" }, await idToken("ana"))).status, 200);
+  assert.match(sent[0].notification.body, /^Ana ya respondió las 5 categorías/);
+  assert.equal((await call({ kind: "rapido", coupleId: "c1", docId: "q2" }, await idToken("ana"))).status, 200);
+  assert.match(sent[1].notification.body, /coincidieron/);
+});
+
+test("cuatro en línea: avisa a quien le toca", async () => {
+  assert.equal((await call({ kind: "cuatro", coupleId: "c1", docId: "k1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "cuatro", coupleId: "c1", docId: "k1" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[0].notification.body, "Ana ya jugó. ¡Te toca!");
+  // k2 la empezó Beto; la última jugada (la 8.ª) es de Ana, que ganó.
+  assert.equal((await call({ kind: "cuatro", coupleId: "c1", docId: "k2" }, await idToken("ana"))).status, 200);
+  assert.match(sent[1].notification.body, /^Ana juntó cuatro y ganó/);
+});
+
+test("escondidas: avisa al esconder y al terminar de buscar", async () => {
+  assert.equal((await call({ kind: "escondidas", coupleId: "c1", docId: "e1" }, await idToken("beto"))).status, 403);
+  assert.equal((await call({ kind: "escondidas", coupleId: "c1", docId: "e1" }, await idToken("ana"))).status, 200);
+  assert.match(sent[0].notification.body, /^Ana escondió a un gatito bebé/);
+  assert.equal((await call({ kind: "escondidas", coupleId: "c1", docId: "e2" }, await idToken("ana"))).status, 200);
+  assert.equal(sent[1].notification.body, "Ana encontró al gatito bebé en 2 intentos");
+});
+
+test("el paso de cocinar depende de la receta", () => {
+  assert.equal(pasoCocina("pizzaMargarita"), "amasar");
+  assert.equal(pasoCocina("batidoFresa"), "licuar");
+  assert.equal(pasoCocina("crepasFresa"), "voltear");
+  assert.equal(pasoCocina("sopaTomate"), "revolver");
+  assert.equal(pasoCocina("dumplings"), "enrollar");
+  assert.equal(pasoCocina("ensalada"), "picar");
 });
 
 test("las compras grandes le piden el sí a la pareja", async () => {
@@ -329,6 +416,28 @@ test("teléfono descompuesto: avisa al empezar, cuando te toca y al final", asyn
   assert.equal((await call({ kind: "telefono", coupleId: "c1", docId: "t2" }, ana)).status, 403);
   assert.equal((await call({ kind: "telefono", coupleId: "c1", docId: "t3" }, ana)).status, 200);
   assert.match(sent[2].notification.title, /sus frases/);
+});
+
+test("teléfono versión 3: el aviso dice qué te toca hacer", async () => {
+  const ana = await idToken("ana");
+  await call({ kind: "telefono", coupleId: "c1", docId: "v3a" }, ana);
+  await call({ kind: "telefono", coupleId: "c1", docId: "v3b" }, ana);
+  await call({ kind: "telefono", coupleId: "c1", docId: "v3c" }, ana);
+  assert.deepEqual(sent.map((m) => m.notification.body), [
+    "Ana empezó una partida. Entra a dibujar tu frase secreta",
+    "Ana ya dibujó su frase. Entra a ver su dibujo y descríbelo",
+    "Ana ya hizo su último dibujo. Entra a adivinar su frase secreta",
+  ]);
+});
+
+test("plan nuevo del calendario: avisa a la pareja, solo si lo creó quien llama", async () => {
+  const ana = await idToken("ana");
+  assert.equal((await call({ kind: "plan", coupleId: "c1", docId: "pl1" }, ana)).status, 200);
+  assert.deepEqual([sent[0].notification.title, sent[0].notification.body], [
+    "💞 ¡Un plan para verse!",
+    "Ana agregó al calendario: Nos vemos en el aeropuerto",
+  ]);
+  assert.equal((await call({ kind: "plan", coupleId: "c1", docId: "pl1" }, await idToken("beto"))).status, 403);
 });
 
 test("no se envía dos veces el mismo aviso", async () => {

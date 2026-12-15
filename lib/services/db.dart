@@ -27,6 +27,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 ///   sudokus/{id}                    sudokus en pareja (un tablero para 2)
 ///   musica/sala                     música juntos (lo que suena, cola, 3-2-1)
 ///   capsulas/{id}                   cápsulas del tiempo (cuándo se abren)
+///   planes/{id}                     planes con fecha del calendario
+///   album/{id}                      fotos del álbum de la casita (JPG chiquito)
+///   palabras/{día UTC}              la palabra del día para dos (intentos de cada uno)
+///   verdades/{id}                   dos verdades y una mentira
 ///   capsulas/{id}/cosas/{id}        lo guardado (se lee desde que se abre)
 ///   saludos/{id}                    buenos días y buenas noches
 ///   pelis/{id}                      dramas y pelis que ven juntos (reseñas)

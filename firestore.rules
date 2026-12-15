@@ -275,6 +275,61 @@ service cloud.firestore {
         }
       }
 
+      // Planes del calendario: los dos los ven, crean, editan y borran.
+      // `creadoPor` y `createdAt` no cambian; `pushSentFor` solo lo pone el
+      // Worker. `avisarEn` lo borra el Worker cuando ya avisó.
+      // El álbum de fotos de la pared de la casita: JPG chiquitos en base64.
+      match /album/{fotoId} {
+        function pieValido(d) {
+          return d.pie is string && d.pie.size() <= 80;
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.keys().hasOnly(['jpg', 'de', 'pie', 'en'])
+          && request.resource.data.jpg is string
+          && request.resource.data.jpg.size() > 0
+          && request.resource.data.jpg.size() <= 60000
+          && request.resource.data.de == me()
+          && request.resource.data.en == request.time
+          && pieValido(request.resource.data);
+        // Solo se cambia lo que dice debajo.
+        allow update: if isMember(coupleId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pie'])
+          && pieValido(request.resource.data);
+        allow delete: if isMember(coupleId);
+      }
+
+      match /planes/{planId} {
+        function planValido(d) {
+          return d.keys().hasOnly(['titulo', 'tipo', 'en', 'todoElDia', 'especial',
+                                   'nota', 'avisarEn', 'creadoPor', 'createdAt',
+                                   'pushSentFor'])
+            && d.titulo is string
+            && d.titulo.size() > 0
+            && d.titulo.size() <= 60
+            && d.tipo in ['vernos', 'cita', 'llamada', 'viaje', 'peli', 'otro']
+            && d.en is timestamp
+            && d.todoElDia is bool
+            && d.especial is bool
+            && (d.get('nota', null) == null
+                || (d.nota is string && d.nota.size() <= 200))
+            && (d.get('avisarEn', null) == null || d.avisarEn is timestamp);
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && planValido(request.resource.data)
+          && request.resource.data.creadoPor == me()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.get('pushSentFor', null) == null;
+        allow update: if isMember(coupleId)
+          && planValido(request.resource.data)
+          && request.resource.data.creadoPor == resource.data.creadoPor
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.get('pushSentFor', null)
+               == resource.data.get('pushSentFor', null);
+        allow delete: if isMember(coupleId);
+      }
+
       // Buenos días y buenas noches: un saludito para la pareja.
       match /saludos/{id} {
         allow read: if isMember(coupleId);
@@ -1274,6 +1329,224 @@ service cloud.firestore {
         }
       }
 
+      // palabras/{día}: la palabra del día para dos (día en UTC). Cada uno
+      // agrega sus intentos de a uno (hasta 6, o hasta adivinarla); queda
+      // terminada cuando terminaron los dos.
+      match /palabras/{dia} {
+        function fecha(s) {
+          let p = s.split('-');
+          return timestamp.date(int(p[0]), int(p[1]), int(p[2]));
+        }
+        function palabraValida(w) {
+          return w is string && w.matches('[A-ZÑ]{5}');
+        }
+        function termino(lista, palabra) {
+          return lista.size() >= 6
+            || (lista.size() > 0 && lista[lista.size() - 1] == palabra);
+        }
+        // La lista de [uid] después de un intento más (o sin cambios).
+        function listaDe(d, uid) {
+          return d.get('intentos', {}).get(uid, []);
+        }
+        function terminaronLosDos(d) {
+          let m = coupleDoc(coupleId).data.members;
+          return termino(listaDe(d, m[0]), d.palabra)
+            && termino(listaDe(d, m[1]), d.palabra);
+        }
+        function estadoValido(d) {
+          return d.estado == (terminaronLosDos(d) ? 'terminada' : 'jugando');
+        }
+        // Mis intentos: los de antes más uno nuevo, sin pasar de 6 ni
+        // seguir después de adivinarla.
+        function unIntentoMas(antes, despues) {
+          let a = listaDe(antes, me());
+          let b = listaDe(despues, me());
+          return b is list
+            && b.size() == a.size() + 1
+            && b.size() <= 6
+            && (a.size() == 0 || b[0:a.size()] == a)
+            && palabraValida(b[b.size() - 1])
+            && !termino(a, antes.palabra);
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && request.time > fecha(dia) - duration.value(2, 'd')
+          && request.time < fecha(dia) + duration.value(2, 'd')
+          && request.resource.data.keys()
+               .hasOnly(['palabra', 'intentos', 'estado', 'creadaEn'])
+          && palabraValida(request.resource.data.palabra)
+          && request.resource.data.intentos.keys().hasOnly([me()])
+          && unIntentoMas({'palabra': request.resource.data.palabra}, request.resource.data)
+          && estadoValido(request.resource.data)
+          && request.resource.data.creadaEn == request.time;
+        allow update: if isMember(coupleId)
+          && ((resource.data.estado == 'jugando'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['intentos', 'estado', 'terminadaEn'])
+              && request.resource.data.intentos.diff(resource.data.intentos)
+                   .affectedKeys().hasOnly([me()])
+              && unIntentoMas(resource.data, request.resource.data)
+              && estadoValido(request.resource.data))
+            || cobraPartida());
+        allow delete: if false;
+      }
+
+      // verdades/{id}: dos verdades y una mentira. Quien las escribe marca
+      // cuál es la mentira; la pareja elige una y queda terminada.
+      match /verdades/{partidaId} {
+        function frasesValidas(f) {
+          return f is list && f.size() == 3
+            && f[0] is string && f[0].size() > 0 && f[0].size() <= 120
+            && f[1] is string && f[1].size() > 0 && f[1].size() <= 120
+            && f[2] is string && f[2].size() > 0 && f[2].size() <= 120;
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.keys()
+               .hasOnly(['de', 'frases', 'mentira', 'estado', 'creadaEn'])
+          && request.resource.data.de == me()
+          && frasesValidas(request.resource.data.frases)
+          && request.resource.data.mentira in [0, 1, 2]
+          && request.resource.data.estado == 'esperando'
+          && request.resource.data.creadaEn == request.time;
+        allow update: if isMember(coupleId)
+          && ((resource.data.estado == 'esperando'
+              && resource.data.de != me()
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['respuesta', 'estado', 'respondidaEn'])
+              && request.resource.data.respuesta in [0, 1, 2]
+              && request.resource.data.estado == 'terminada'
+              && request.resource.data.respondidaEn == request.time)
+            || cobraPartida());
+        allow delete: if false;
+      }
+
+      // rapido/{id}: responde rápido. Quien la empieza elige 5 categorías;
+      // después cada uno guarda sus 5 respuestas una vez. Con las dos, se
+      // termina.
+      match /rapido/{partidaId} {
+        function respuestasValidas(r) {
+          return r is list && r.size() == 5
+            && r[0] is string && r[0].size() <= 40
+            && r[1] is string && r[1].size() <= 40
+            && r[2] is string && r[2].size() <= 40
+            && r[3] is string && r[3].size() <= 40
+            && r[4] is string && r[4].size() <= 40;
+        }
+        function catValida(c) {
+          return c is int && c >= 0 && c < 500;
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.keys()
+               .hasOnly(['por', 'categorias', 'respuestas', 'estado', 'creadaEn'])
+          && request.resource.data.por == me()
+          && request.resource.data.categorias is list
+          && request.resource.data.categorias.size() == 5
+          && catValida(request.resource.data.categorias[0])
+          && catValida(request.resource.data.categorias[1])
+          && catValida(request.resource.data.categorias[2])
+          && catValida(request.resource.data.categorias[3])
+          && catValida(request.resource.data.categorias[4])
+          && request.resource.data.respuestas == {}
+          && request.resource.data.estado == 'jugando'
+          && request.resource.data.creadaEn == request.time;
+        allow update: if isMember(coupleId)
+          && ((resource.data.estado == 'jugando'
+              && !(me() in resource.data.respuestas)
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['respuestas', 'estado'])
+              && request.resource.data.respuestas.diff(resource.data.respuestas)
+                   .affectedKeys().hasOnly([me()])
+              && respuestasValidas(request.resource.data.respuestas[me()])
+              && request.resource.data.estado
+                   == (resource.data.respuestas.size() == 1 ? 'terminada' : 'jugando'))
+            || cobraPartida());
+        allow delete: if false;
+      }
+
+      // cuatro/{id}: cuatro en línea, 7 columnas de 6. Quien empieza mueve
+      // en los turnos pares. Cada jugada agrega una columna (que tenga
+      // lugar); quien hace la última dice si ganó o si quedó lleno.
+      match /cuatro/{partidaId} {
+        function altura(a, b, i, c) {
+          return b[i] == a[i] + (i == c ? 1 : 0);
+        }
+        function jugada() {
+          let a = resource.data.alturas;
+          let b = request.resource.data.alturas;
+          let j = resource.data.jugadas;
+          let k = request.resource.data.jugadas;
+          let c = k[k.size() - 1];
+          let n = k.size();
+          return resource.data.estado == 'jugando'
+            && ((j.size() % 2 == 0) == (resource.data.por == me()))
+            && k is list && n == j.size() + 1
+            && k == j.concat([k[k.size() - 1]])
+            && c is int && c >= 0 && c < 7
+            && a[c] < 6
+            && b is list && b.size() == 7
+            && altura(a, b, 0, c) && altura(a, b, 1, c) && altura(a, b, 2, c)
+            && altura(a, b, 3, c) && altura(a, b, 4, c) && altura(a, b, 5, c)
+            && altura(a, b, 6, c)
+            && (request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['jugadas', 'alturas'])
+              || (request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['jugadas', 'alturas', 'estado', 'ganador'])
+                  && request.resource.data.estado == 'terminada'
+                  && (request.resource.data.ganador == me()
+                    || (request.resource.data.ganador == null && n == 42))));
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.keys()
+               .hasOnly(['por', 'jugadas', 'alturas', 'estado', 'creadaEn'])
+          && request.resource.data.por == me()
+          && request.resource.data.jugadas == []
+          && request.resource.data.alturas == [0, 0, 0, 0, 0, 0, 0]
+          && request.resource.data.estado == 'jugando'
+          && request.resource.data.creadaEn == request.time;
+        allow update: if isMember(coupleId) && (jugada() || cobraPartida());
+        allow delete: if false;
+      }
+
+      // escondidas/{id}: uno esconde al gatito bebé en uno de 9 lugares y
+      // el otro busca, con 3 intentos. Termina al encontrarlo o al tercer
+      // intento.
+      match /escondidas/{partidaId} {
+        function busca() {
+          let j = resource.data.intentos;
+          let k = request.resource.data.intentos;
+          let i = k[k.size() - 1];
+          return resource.data.estado == 'buscando'
+            && resource.data.por != me()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['intentos', 'estado'])
+            && k is list && k.size() == j.size() + 1 && k.size() <= 3
+            && k == j.concat([k[k.size() - 1]])
+            && i is int && i >= 0 && i < 9 && !(i in j)
+            && request.resource.data.estado
+                 == ((i == resource.data.escondite || k.size() == 3)
+                     ? 'terminada' : 'buscando');
+        }
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.keys()
+               .hasOnly(['por', 'escondite', 'bebe', 'intentos', 'estado', 'creadaEn'])
+          && request.resource.data.por == me()
+          && request.resource.data.escondite is int
+          && request.resource.data.escondite >= 0
+          && request.resource.data.escondite < 9
+          && request.resource.data.bebe in
+               ['naranja', 'calico', 'siames', 'negrito', 'atigrado', 'ragdoll']
+          && request.resource.data.intentos == []
+          && request.resource.data.estado == 'buscando'
+          && request.resource.data.creadaEn == request.time;
+        allow update: if isMember(coupleId) && (busca() || cobraPartida());
+        allow delete: if false;
+      }
+
       // rachaJuegos/{día}: ese día terminaron al menos un juego juntos
       // (dibujo, teléfono, memorama o rompecabezas). dias cuenta los días
       // seguidos: el del día anterior (ayer) más uno.
@@ -1299,7 +1572,9 @@ service cloud.firestore {
           && (request.resource.data.dias == 1
             || request.resource.data.dias
                  == get(/databases/$(database)/documents/couples/$(coupleId)/rachaJuegos/$(request.resource.data.ayer)).data.dias + 1)
-          && (jugo('dibujo') || jugo('telefono') || jugo('memorama') || jugo('rompe'));
+          && (jugo('dibujo') || jugo('telefono') || jugo('memorama') || jugo('rompe')
+              || jugo('palabra') || jugo('verdades') || jugo('rapido')
+              || jugo('cuatro') || jugo('escondidas'));
         allow update, delete: if false;
       }
 
@@ -1343,17 +1618,20 @@ service cloud.firestore {
           && docId == 'estado'
           && request.resource.data.keys()
                .hasOnly(['pescaditos', 'ultimoMov', 'tenemos', 'comidas', 'semillas', 'puestos',
-                         'ropa', 'ropaDueno', 'topes', 'foto', 'regalos', 'meta', 'ahorrado',
+                         'ropa', 'ropaDueno', 'topes', 'foto', 'fotoJpg', 'regalos', 'meta', 'ahorrado',
                          'aportes', 'propuesta', 'pushSentFor', 'bebes', 'sembrado',
-                         'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro'])
+                         'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro',
+                         'pan', 'avisarPan', 'maceta', 'antojo', 'oferta'])
           // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
           // qué gatito pertenece cada prenda nueva ({gorrito: naranja}).
           && request.resource.data.get('comidas', {}) is map
           // Cuántas semillas quedan sin sembrar ({tomatera: 3}).
           && request.resource.data.get('semillas', {}) is map
           && request.resource.data.get('ropaDueno', {}) is map
-          // El Worker pone el aviso de cosecha como timestamp.
+          // El Worker pone el aviso de cosecha como timestamp (y lo deja en
+          // null cuando ya no hay nada creciendo).
           && (!('avisarCosecha' in request.resource.data)
+              || request.resource.data.avisarCosecha == null
               || request.resource.data.avisarCosecha is timestamp)
           // Cuándo se sembró cada semilla: {cosa: milisegundos}.
           && request.resource.data.get('sembrado', {}) is map
@@ -1365,6 +1643,28 @@ service cloud.firestore {
           // pique, y el libro de recetas ({receta: {veces, primera, ultima}}).
           && request.resource.data.get('cocinando', {}) is map
           && request.resource.data.get('libro', {}) is map
+          // El pan desde cero: la masa que crece ({de, en}) y cuándo avisar
+          // que ya creció (lo limpia el Worker).
+          && request.resource.data.get('pan', {}) is map
+          && (!('avisarPan' in request.resource.data)
+              || request.resource.data.avisarPan == null
+              || request.resource.data.avisarPan is timestamp)
+          // La maceta que crece si la riegan los dos: {etapa, semana, regaron}.
+          && request.resource.data.get('maceta', {}) is map
+          // Lo que a uno se le antoja ({id, receta, nombre, de, en}): solo lo
+          // pide uno de los dos, a su nombre.
+          && (!('antojo' in request.resource.data)
+              || request.resource.data.antojo == antes('antojo', null)
+              || (request.resource.data.antojo is map
+                  && request.resource.data.antojo.de == me()
+                  && request.resource.data.antojo.id is string
+                  && request.resource.data.antojo.receta is string))
+          // El día (hora universal) en que aprovecharon la oferta de la
+          // tienda: solo cambia al comprarla (compra_{cosa}_oferta_{día}).
+          && request.resource.data.get('oferta', '') is string
+          && (request.resource.data.get('oferta', '') == antes('oferta', '')
+              || request.resource.data.get('ultimoMov', '')
+                   .matches('compra_.+_oferta_' + request.resource.data.oferta))
           // La semana (su lunes, yyyy-MM-dd) en que recibieron la caja del
           // repartidor con lo básico.
           && request.resource.data.get('reparto', '') is string
@@ -1389,6 +1689,10 @@ service cloud.firestore {
           && (!('foto' in request.resource.data)
               || (request.resource.data.foto is list
                   && request.resource.data.foto.size() == 168))
+          // La foto de verdad del cuadro: un JPG chiquito en base64.
+          && (!('fotoJpg' in request.resource.data)
+              || (request.resource.data.fotoJpg is string
+                  && request.resource.data.fotoJpg.size() <= 60000))
           && (soloDecora() || conMovimiento());
         allow delete: if false;
       }
@@ -1447,7 +1751,9 @@ service cloud.firestore {
               && dibujoCobrable(d))
             // Memorama, rompecabezas y teléfono terminados: 8 a cada uno,
             // 3 al día.
-            || ((d.tipo == 'memorama' || d.tipo == 'rompe' || d.tipo == 'telefono')
+            || ((d.tipo == 'memorama' || d.tipo == 'rompe' || d.tipo == 'telefono'
+                 || d.tipo == 'palabra' || d.tipo == 'verdades' || d.tipo == 'rapido'
+                 || d.tipo == 'cuatro' || d.tipo == 'escondidas')
               && d.cantidad == 8
               && d.ref is string && d.ref.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
               && d.slot is int && d.slot >= 1 && d.slot <= 3
@@ -1510,7 +1816,12 @@ service cloud.firestore {
         }
         function partidaCobrable(d) {
           let col = d.tipo == 'memorama' ? 'memoramas'
-            : d.tipo == 'telefono' ? 'telefonos' : 'rompecabezas';
+            : d.tipo == 'telefono' ? 'telefonos'
+            : d.tipo == 'palabra' ? 'palabras'
+            : d.tipo == 'verdades' ? 'verdades'
+            : d.tipo == 'rapido' ? 'rapido'
+            : d.tipo == 'cuatro' ? 'cuatro'
+            : d.tipo == 'escondidas' ? 'escondidas' : 'rompecabezas';
           let path = /databases/$(database)/documents/couples/$(coupleId)/$(col)/$(d.partida);
           let antes = get(path).data;
           return antes.estado == 'terminada'
@@ -1538,7 +1849,7 @@ service cloud.firestore {
           return d.tipo == 'compra'
             && d.ref is string
             && (movId == 'compra_' + d.ref
-                || movId.matches('compra_' + d.ref + '_[A-Za-z0-9_]+'))
+                || movId.matches('compra_' + d.ref + '_[A-Za-z0-9_-]+'))
             && d.cantidad is int && d.cantidad < 0
             // Cada uno compra lo que quiere; pedirle el sí a la pareja es
             // opcional (lo decide quien compra en la app).
@@ -1555,6 +1866,41 @@ service cloud.firestore {
             && d.cantidad == -60
             && getAfter(estadoPath()).data.get('reparto', '') == d.ref;
         }
+        // El mercadito: un ingrediente suelto, a su precio, que entra a la
+        // despensa en la misma escritura. Los precios son los de
+        // lib/models/mercadito.dart.
+        function preciosMercado() {
+          return {'sal': 4, 'leche': 4, 'huevo': 4, 'azucar': 4, 'canela': 4,
+                  'queso': 6, 'mantequilla': 6, 'chocolate': 6, 'miel': 6, 'miso': 6,
+                  'carne': 8, 'pollo': 8, 'pescado': 8, 'cuy': 8,
+                  'tomate': 10, 'choclo': 10, 'zanahoria': 10, 'fresa': 10,
+                  'lechuga': 10, 'calabaza': 10, 'papa': 10, 'arveja': 10,
+                  'cebolla': 10, 'sandia': 10, 'quinua': 10, 'arandano': 10,
+                  'trigo': 10, 'albahaca': 10, 'pimiento': 10, 'arroz': 10,
+                  'ajo': 10, 'palta': 10, 'berenjena': 10};
+        }
+        function mercado(d) {
+          return d.tipo == 'mercado'
+            && d.ref is string && d.ref in preciosMercado()
+            && movId.matches('mercado_' + d.ref + '_[0-9]+')
+            && d.cantidad is int && d.cantidad + preciosMercado()[d.ref] == 0
+            && getAfter(estadoPath()).data.get('despensa', {}).get(d.ref, 0)
+                 == get(estadoPath()).data.get('despensa', {}).get(d.ref, 0) + 1;
+        }
+        // Cumplir un antojo cocinando juntos: 15, una vez por antojo. El
+        // antojo se cierra y lo cocinado es la receta del antojo.
+        function antojo(d) {
+          let a = get(estadoPath()).data.get('antojo', {});
+          let despues = getAfter(estadoPath()).data;
+          return d.tipo == 'antojo'
+            && d.cantidad == 15
+            && d.ref is string && a.get('id', '') == d.ref
+            && movId == 'antojo_' + d.ref
+            && despues.get('antojo', null) == null
+            && despues.get('cocinado', {}).get('receta', '') == a.receta
+            && despues.get('cocinado', {}).get('en', 0)
+                 != get(estadoPath()).data.get('cocinado', {}).get('en', 0);
+        }
         function carta(d) {
           let c = getAfter(/databases/$(database)/documents/couples/$(coupleId)/letters/$(d.ref));
           return d.tipo == 'carta'
@@ -1570,7 +1916,8 @@ service cloud.firestore {
           && request.resource.data.creadoEn == request.time
           && getAfter(estadoPath()).data.get('ultimoMov', null) == movId
           && (ganancia(request.resource.data) || compra(request.resource.data)
-              || carta(request.resource.data) || reparto(request.resource.data));
+              || carta(request.resource.data) || reparto(request.resource.data)
+              || mercado(request.resource.data) || antojo(request.resource.data));
         // Nadie los cambia ni los borra (el Worker marca el aviso con su
         // propia cuenta de servicio).
         allow update, delete: if false;

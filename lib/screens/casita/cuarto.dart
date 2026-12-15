@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -101,18 +102,25 @@ class CuartoCasita extends StatelessWidget {
               atras: a == Casita.bebesAtras,
               bebes: estado.bebesEn(cuarto, ahora),
               nombres: estado.nombres,
+              accesorios: {
+                for (final b in estado.bebes) b.id: estado.accesoriosDe(b),
+              },
               tick: tick,
               durmiendo: a == Casita.bebesDurmiendo,
               onBebe: onBebe,
             )
           else
             CapaCasita(a, key: ValueKey(a)),
-          // Su foto, pixelada, dentro del marco del cuadro.
-          if (foto != null && a == cuadroFoto && cuarto == Cuarto.sala)
-            CustomPaint(
-              key: const ValueKey('foto'),
-              painter: FotoPixelada(foto),
-            ),
+          // Su foto dentro del marco del cuadro: la de verdad, o la
+          // pixelada de antes.
+          if (a == cuadroFoto && cuarto == Cuarto.sala)
+            if (estado.fotoJpg case final jpg?)
+              FotoDelCuadro(key: const ValueKey('foto'), jpg: jpg)
+            else if (foto != null)
+              CustomPaint(
+                key: const ValueKey('foto'),
+                painter: FotoPixelada(foto),
+              ),
         ],
       ],
     );
@@ -223,10 +231,14 @@ class BebesPaseando extends StatelessWidget {
     required this.bebes,
     required this.tick,
     this.nombres = const {},
+    this.accesorios = const {},
     this.durmiendo = false,
     this.atras = false,
     this.onBebe,
   });
+
+  /// Lo que lleva puesto cada bebé (por id: `bebe_calico`).
+  final Map<String, List<Cosa>> accesorios;
 
   /// Solo los que van detrás de los gatitos grandes (si no, los de
   /// adelante).
@@ -278,18 +290,61 @@ class BebesPaseando extends StatelessWidget {
           onTap: onBebe == null ? null : () => onBebe!(b),
           child: Transform.flip(
             flipX: p.izquierda,
-            child: Image.asset(
-              Casita.asset('${b.id}_$cuadro'),
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.none,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                for (final a in [
+                  Casita.asset('${b.id}_$cuadro'),
+                  for (final c in accesorios[b.id] ?? const <Cosa>[])
+                    c.assetBebe(cuadro),
+                ])
+                  Image.asset(
+                    a,
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.none,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// La foto de verdad del cuadro, sin pixelar, puesta justo en el hueco
+/// del marco (en un lienzo del tamaño del cuarto).
+class FotoDelCuadro extends StatelessWidget {
+  const FotoDelCuadro({super.key, required this.jpg});
+
+  final Uint8List jpg;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final px = c.maxWidth / Casita.ancho;
+      final py = c.maxHeight / Casita.alto;
+      return Stack(
+        children: [
+          Positioned(
+            left: Casita.fotoX * px,
+            top: Casita.fotoY * py,
+            width: Casita.fotoAncho * px,
+            height: Casita.fotoAlto * py,
+            child: Image.memory(
+              jpg,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) => const SizedBox(),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// Pinta la foto pixelada en el hueco del cuadro (en un lienzo del tamaño
