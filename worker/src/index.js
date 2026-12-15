@@ -191,7 +191,7 @@ const NOMBRES_CASITA = {
   espantapajaros: "un espantapájaros gatito",
   girasoles: "semillas de girasoles gigantes",
   tomatera: "semillas de tomate",
-  maiz: "semillas de elote (choclo)",
+  maiz: "semillas de maíz",
   zanahorias: "semillas de zanahoria",
   fresas: "semillas de fresa",
   lechugas: "semillas de lechuga",
@@ -209,6 +209,14 @@ const NOMBRES_CASITA = {
   ajos: "dientes de ajo para sembrar",
   paltos: "una semilla de aguacate (palta)",
   berenjenas: "semillas de berenjena",
+  pepinos: "semillas de pepino",
+  ajies: "semillas de ají",
+  frijoles: "semillas de frijol",
+  brocolis: "semillas de brócoli",
+  camotes: "esquejes de camote",
+  mani: "semillas de maní",
+  limonero: "un arbolito de limón",
+  duraznero: "un arbolito de durazno",
   bebe_naranja: "un gatito bebé naranja",
   bebe_ragdoll: "un gatito bebé ragdoll",
   bebe_atigrado: "un gatito bebé gris atigrado",
@@ -1013,10 +1021,10 @@ function regalosEspeciales(d) {
 // Lo que hace la pareja para ayudar a cocinar cada receta (igual que
 // `PasoCocina` en lib/models/casita.dart). Lo que no está aquí se pica.
 const PASOS_COCINA = {
-  amasar: ["pizzaTomate", "pizzaMargarita", "pizzaCuatroQuesos", "pizzaPepperoni", "pizzaVegetariana", "pizzaPollo", "pizzaAjo", "pizzaBerenjena", "panAjo", "panNavidad", "rollosCanela", "rollosCanelaGlaseado", "rollosCanelaChocolate", "rollosCanelaMiel", "rollosCanelaCalabaza", "rollosCanelaFresa", "rollosCanelaArandano", "galletas", "galletasChocolate", "galletasJengibre", "galletasNavidad", "pastelesLuna", "pastelesLunaFresa", "mochiFresa", "nianGao", "quiche", "tartaFresa", "pieCalabaza", "panCasero"],
-  licuar: ["batidoFresa", "jugoSandia", "smoothieArandanos", "gazpacho", "heladoSandia"],
+  amasar: ["pizzaTomate", "pizzaMargarita", "pizzaCuatroQuesos", "pizzaPepperoni", "pizzaVegetariana", "pizzaPollo", "pizzaAjo", "pizzaBerenjena", "panAjo", "panNavidad", "rollosCanela", "rollosCanelaGlaseado", "rollosCanelaChocolate", "rollosCanelaMiel", "rollosCanelaCalabaza", "rollosCanelaFresa", "rollosCanelaArandano", "galletas", "galletasChocolate", "galletasJengibre", "galletasNavidad", "pastelesLuna", "pastelesLunaFresa", "mochiFresa", "nianGao", "quiche", "tartaFresa", "pieCalabaza", "panCasero", "galletasMani"],
+  licuar: ["batidoFresa", "jugoSandia", "smoothieArandanos", "gazpacho", "heladoSandia", "limonada"],
   voltear: ["panquequesArandanos", "crepasFresa", "wafflesFresa", "tortillaPapa", "panFrances", "omelette", "hamburguesa"],
-  revolver: ["sopaTomate", "cremaCalabaza", "sopaQuinua", "guisoArvejas", "sopaVerduras", "minestrone", "sopaCebolla", "sopaPollo", "sopaFideo", "cremaVerduras", "sopaMiso", "cremaZanahoria", "sopaAjo", "risotto", "congee", "ramen", "goulash", "curryCalabaza", "arrozLeche", "ponche", "purePapas"],
+  revolver: ["sopaTomate", "cremaCalabaza", "sopaQuinua", "guisoArvejas", "sopaVerduras", "minestrone", "sopaCebolla", "sopaPollo", "sopaFideo", "cremaVerduras", "sopaMiso", "cremaZanahoria", "sopaAjo", "risotto", "congee", "ramen", "goulash", "curryCalabaza", "arrozLeche", "ponche", "purePapas", "polloAji", "frijolesArroz"],
   enrollar: ["dumplings", "zongziSalado", "zongziDulce", "sushi", "rollitosPrimavera", "tangyuan", "enchiladas"],
 };
 

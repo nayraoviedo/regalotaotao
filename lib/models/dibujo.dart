@@ -230,7 +230,6 @@ class Dibujos {
       'durazno',
       'brócoli',
       'maíz',
-      'choclo',
       'ramen',
       'dumplings',
       'arroz',

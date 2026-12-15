@@ -1877,7 +1877,9 @@ service cloud.firestore {
                   'lechuga': 10, 'calabaza': 10, 'papa': 10, 'arveja': 10,
                   'cebolla': 10, 'sandia': 10, 'quinua': 10, 'arandano': 10,
                   'trigo': 10, 'albahaca': 10, 'pimiento': 10, 'arroz': 10,
-                  'ajo': 10, 'palta': 10, 'berenjena': 10};
+                  'ajo': 10, 'palta': 10, 'berenjena': 10,
+                  'pepino': 10, 'aji': 10, 'frijol': 10, 'brocoli': 10,
+                  'camote': 10, 'mani': 10, 'limon': 10, 'durazno': 10};
         }
         function mercado(d) {
           return d.tipo == 'mercado'
