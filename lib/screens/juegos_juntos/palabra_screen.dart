@@ -278,6 +278,15 @@ class _PalabraViewState extends State<PalabraView> {
   }
 }
 
+/// A qué hora cambia la palabra en este celular ("20:00"). La palabra
+/// cambia a medianoche en hora universal, igual para los dos.
+String horaDeCambio([DateTime? ahora]) {
+  final x = (ahora ?? DateTime.now()).toUtc();
+  final cambio = DateTime.utc(x.year, x.month, x.day).toLocal();
+  String dos(int n) => n.toString().padLeft(2, '0');
+  return '${dos(cambio.hour)}:${dos(cambio.minute)}';
+}
+
 /// Explica el juego con un ejemplo pintado.
 Future<void> mostrarAyudaPalabra(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -398,14 +407,14 @@ class AyudaPalabra extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 '• Los dos tienen la misma palabra.\n'
                 '• Mientras juegas, de tu pareja ves solo los colores. '
                 'Sus letras se ven cuando termines.\n'
                 '• Cuando los dos terminan, ganan pescaditos para la casita.\n'
-                '• Hay una palabra nueva cada día (cambia a las 8 de la noche, '
-                'hora de Bolivia).',
-                style: TextStyle(fontSize: 14, height: 1.4),
+                '• Hay una palabra nueva cada día. Cambia a las '
+                '${horaDeCambio()}.',
+                style: const TextStyle(fontSize: 14, height: 1.4),
               ),
               const SizedBox(height: 16),
               SizedBox(
