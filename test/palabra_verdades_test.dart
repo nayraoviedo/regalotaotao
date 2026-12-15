@@ -125,6 +125,23 @@ void main() {
       expect(probadas, ['NIÑOS']);
     });
 
+    testWidgets('el botón de ayuda explica los colores', (t) async {
+      await jugar(t, const PalabraDelDia(dia: '2026-12-13', palabra: 'GATOS'));
+      expect(find.byKey(const Key('palabra-como-se-juega')), findsOne);
+      await t.tap(find.byKey(const Key('palabra-ayuda')));
+      await t.pumpAndSettle();
+      expect(find.text('¿Cómo se juega?'), findsOne);
+      expect(
+        find.text('Azul: la G está en la palabra y en ese mismo lugar.'),
+        findsOne,
+      );
+      await t.ensureVisible(find.text('¡Entendido!'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('¡Entendido!'));
+      await t.pumpAndSettle();
+      expect(find.byType(AyudaPalabra), findsNothing);
+    });
+
     testWidgets('mientras juegas, de tu pareja solo ves los colores', (
       t,
     ) async {

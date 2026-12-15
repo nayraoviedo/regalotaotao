@@ -176,6 +176,14 @@ class _PalabraViewState extends State<PalabraView> {
           'La palabra del día',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
+        actions: [
+          IconButton(
+            key: const Key('palabra-ayuda'),
+            tooltip: '¿Cómo se juega?',
+            icon: const Icon(Icons.help_outline),
+            onPressed: () => mostrarAyudaPalabra(context),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -194,6 +202,14 @@ class _PalabraViewState extends State<PalabraView> {
                       fontSize: 15,
                     ),
                   ),
+                  if (mios.isEmpty && !termine)
+                    Center(
+                      child: TextButton(
+                        key: const Key('palabra-como-se-juega'),
+                        onPressed: () => mostrarAyudaPalabra(context),
+                        child: const Text('¿Cómo se juega? Toca aquí'),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   Center(
                     child: Tablero(
@@ -256,6 +272,160 @@ class _PalabraViewState extends State<PalabraView> {
                 onEnviar: _enviar,
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A qué hora cambia la palabra en este celular ("20:00"). La palabra
+/// cambia a medianoche en hora universal, igual para los dos.
+String horaDeCambio([DateTime? ahora]) {
+  final x = (ahora ?? DateTime.now()).toUtc();
+  final cambio = DateTime.utc(x.year, x.month, x.day).toLocal();
+  String dos(int n) => n.toString().padLeft(2, '0');
+  return '${dos(cambio.hour)}:${dos(cambio.minute)}';
+}
+
+/// Explica el juego con un ejemplo pintado.
+Future<void> mostrarAyudaPalabra(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppTheme.crema,
+    builder: (_) => const AyudaPalabra(),
+  );
+}
+
+class AyudaPalabra extends StatelessWidget {
+  const AyudaPalabra({super.key});
+
+  Widget _ejemplo(String palabra, int marcada, Pista pista, String texto) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < palabra.length; i++)
+                Container(
+                  width: 36,
+                  height: 36,
+                  margin: const EdgeInsets.only(right: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: i == marcada ? _fondo(pista) : Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                    border: i == marcada
+                        ? null
+                        : Border.all(color: const Color(0xFFDCD6CC), width: 2),
+                  ),
+                  child: Text(
+                    palabra[i],
+                    style: TextStyle(
+                      color: i == marcada ? _letra(pista) : AppTheme.azul,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(texto, style: const TextStyle(fontSize: 14, height: 1.3)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final azul = AppTheme.azul;
+    return SafeArea(
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: azul),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '¿Cómo se juega?',
+                style: TextStyle(
+                  color: azul,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Hay una palabra secreta de 5 letras. Tienes '
+                '${PalabraDelDia.maxIntentos} intentos para adivinarla.',
+                style: TextStyle(fontSize: 14, height: 1.3),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '1. Escribe cualquier palabra de 5 letras con el teclado.\n'
+                '2. Toca "Probar".\n'
+                '3. Las casillas se pintan de colores. Los colores te dicen '
+                'qué tan cerca estás.\n'
+                '4. Usa esas pistas en el siguiente intento.',
+                style: TextStyle(fontSize: 14, height: 1.4),
+              ),
+              _ejemplo(
+                'GATOS',
+                0,
+                Pista.bien,
+                'Azul: la G está en la palabra y en ese mismo lugar.',
+              ),
+              _ejemplo(
+                'LUNAR',
+                2,
+                Pista.otroLugar,
+                'Amarillo: la N está en la palabra, pero en otro lugar.',
+              ),
+              _ejemplo(
+                'PERRO',
+                1,
+                Pista.noEsta,
+                'Gris: la E no está en la palabra.',
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'El teclado también se pinta, para que sepas qué letras '
+                'ya probaste.',
+                style: TextStyle(fontSize: 14, height: 1.3),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Juntos',
+                style: TextStyle(
+                  color: azul,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '• Los dos tienen la misma palabra.\n'
+                '• Mientras juegas, de tu pareja ves solo los colores. '
+                'Sus letras se ven cuando termines.\n'
+                '• Cuando los dos terminan, ganan pescaditos para la casita.\n'
+                '• Hay una palabra nueva cada día. Cambia a las '
+                '${horaDeCambio()}.',
+                style: const TextStyle(fontSize: 14, height: 1.4),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('¡Entendido!'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

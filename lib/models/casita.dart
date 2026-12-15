@@ -215,7 +215,7 @@ enum Comida {
 /// cocinar). [semilla] es el id de la [Cosa] que lo da.
 enum Ingrediente {
   tomate('tomatera', 'tomate', 'tomates', '🍅'),
-  choclo('maiz', 'elote (choclo)', 'elotes (choclos)', '🌽'),
+  choclo('maiz', 'mazorca de maíz', 'mazorcas de maíz', '🌽'),
   zanahoria('zanahorias', 'zanahoria', 'zanahorias', '🥕'),
   fresa('fresas', 'fresa', 'fresas', '🍓'),
   lechuga('lechugas', 'lechuga', 'lechugas', '🥬'),
@@ -233,6 +233,14 @@ enum Ingrediente {
   ajo('ajos', 'ajo', 'ajos', '🧄'),
   palta('paltos', 'aguacate (palta)', 'aguacates (paltas)', '🥑'),
   berenjena('berenjenas', 'berenjena', 'berenjenas', '🍆'),
+  pepino('pepinos', 'pepino', 'pepinos', '🥒'),
+  aji('ajies', 'ají', 'ajíes', '🌶️'),
+  frijol('frijoles', 'puñado de frijoles', 'puñados de frijoles', '🫘'),
+  brocoli('brocolis', 'brócoli', 'brócolis', '🥦'),
+  camote('camotes', 'camote', 'camotes', '🍠'),
+  mani('mani', 'puñado de maní', 'puñados de maní', '🥜'),
+  limon('limonero', 'limón', 'limones', '🍋'),
+  durazno('duraznero', 'durazno', 'duraznos', '🍑'),
 
   // ---- Lo que no se siembra: lo trae el repartidor cada lunes ----
   sal('', 'pizca de sal', 'pizcas de sal', '🧂', caja: 4, siempre: true),
@@ -408,7 +416,7 @@ enum Receta {
   ),
   choclo(
     'choclo',
-    'elote (choclo) con mantequilla',
+    'maíz con mantequilla',
     {Ingrediente.choclo: 2, Ingrediente.mantequilla: 1},
     {Comida.almuerzo, Comida.cena},
   ),
@@ -456,7 +464,7 @@ enum Receta {
   ),
   pastelChoclo(
     'pastel_choclo',
-    'pastel de elote (choclo)',
+    'pastel de maíz',
     {Ingrediente.choclo: 2, Ingrediente.cebolla: 1, Ingrediente.carne: 1},
     {Comida.almuerzo, Comida.cena},
   ),
@@ -1067,7 +1075,7 @@ enum Receta {
   ),
   pizzaPollo(
     'pizza_pollo',
-    'pizza de pollo con elote (choclo)',
+    'pizza de pollo con maíz',
     {
       Ingrediente.trigo: 1,
       Ingrediente.choclo: 1,
@@ -1332,6 +1340,58 @@ enum Receta {
     recetario: 'recetario_medio_otono',
   ),
 
+  // ---- Con lo que se siembra desde el 15-12-2026 ----
+  limonada(
+    'limonada',
+    'limonada',
+    {Ingrediente.limon: 2, Ingrediente.azucar: 1},
+    {Comida.desayuno},
+  ),
+  ensaladaPepino(
+    'ensalada_pepino',
+    'ensalada de pepino',
+    {Ingrediente.pepino: 1, Ingrediente.tomate: 1, Ingrediente.cebolla: 1},
+    {Comida.almuerzo, Comida.cena},
+  ),
+  brocoliQueso(
+    'brocoli_queso',
+    'brócoli con queso',
+    {Ingrediente.brocoli: 2, Ingrediente.queso: 1},
+    {Comida.almuerzo, Comida.cena},
+  ),
+  camoteHorno(
+    'camote_horno',
+    'camote al horno',
+    {Ingrediente.camote: 2, Ingrediente.mantequilla: 1},
+    {Comida.almuerzo, Comida.cena},
+  ),
+  polloAji(
+    'pollo_aji',
+    'pollo al ají',
+    {Ingrediente.aji: 1, Ingrediente.pollo: 1, Ingrediente.cebolla: 1},
+    {Comida.almuerzo, Comida.cena},
+  ),
+  frijolesArroz(
+    'frijoles_arroz',
+    'frijoles con arroz',
+    {Ingrediente.frijol: 2, Ingrediente.arroz: 1},
+    {Comida.almuerzo, Comida.cena},
+  ),
+  duraznosCrema(
+    'duraznos_crema',
+    'duraznos con crema',
+    {Ingrediente.durazno: 2, Ingrediente.leche: 1, Ingrediente.azucar: 1},
+    {Comida.desayuno},
+    postre: true,
+  ),
+  galletasMani(
+    'galletas_mani',
+    'galletas de maní',
+    {Ingrediente.mani: 2, Ingrediente.trigo: 1, Ingrediente.azucar: 1},
+    {Comida.desayuno},
+    postre: true,
+  ),
+
   /// El pan desde cero: no va a la olla. Se amasa, la masa crece unas
   /// horas y después se hornea ([PanCasero]).
   panCasero(
@@ -1476,9 +1536,11 @@ enum PasoCocina {
     Receta.tartaFresa,
     Receta.pieCalabaza,
     Receta.panCasero,
+    Receta.galletasMani,
   };
 
   static const _licuar = {
+    Receta.limonada,
     Receta.batidoFresa,
     Receta.jugoSandia,
     Receta.smoothieArandanos,
@@ -1518,6 +1580,8 @@ enum PasoCocina {
     Receta.arrozLeche,
     Receta.ponche,
     Receta.purePapas,
+    Receta.polloAji,
+    Receta.frijolesArroz,
   };
 
   static const _enrollar = {
@@ -2153,13 +2217,7 @@ class Catalogo {
       lugar: Lugar.tomatera,
       semilla: true,
     ),
-    Cosa(
-      'maiz',
-      'Semillas de elote (choclo)',
-      30,
-      lugar: Lugar.tomatera,
-      semilla: true,
-    ),
+    Cosa('maiz', 'Semillas de maíz', 30, lugar: Lugar.tomatera, semilla: true),
     Cosa(
       'zanahorias',
       'Semillas de zanahoria',
@@ -2247,6 +2305,52 @@ class Catalogo {
       'Semillas de berenjena',
       25,
       lugar: Lugar.tomatera,
+      semilla: true,
+    ),
+
+    // ---- Más semillas (15-12-2026) ----
+    Cosa(
+      'pepinos',
+      'Semillas de pepino',
+      25,
+      lugar: Lugar.tomatera,
+      semilla: true,
+    ),
+    Cosa('ajies', 'Semillas de ají', 25, lugar: Lugar.tomatera, semilla: true),
+    Cosa(
+      'frijoles',
+      'Semillas de frijol',
+      20,
+      lugar: Lugar.tomatera,
+      semilla: true,
+    ),
+    Cosa(
+      'brocolis',
+      'Semillas de brócoli',
+      25,
+      lugar: Lugar.bancal,
+      semilla: true,
+    ),
+    Cosa(
+      'camotes',
+      'Esquejes de camote',
+      25,
+      lugar: Lugar.bancal,
+      semilla: true,
+    ),
+    Cosa('mani', 'Semillas de maní', 20, lugar: Lugar.surco, semilla: true),
+    Cosa(
+      'limonero',
+      'Arbolito de limón',
+      40,
+      lugar: Lugar.fondoHuerto,
+      semilla: true,
+    ),
+    Cosa(
+      'duraznero',
+      'Arbolito de durazno',
+      40,
+      lugar: Lugar.fondoHuerto,
       semilla: true,
     ),
 

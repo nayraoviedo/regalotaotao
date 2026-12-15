@@ -1144,7 +1144,7 @@ void main() {
       expect(Receta.sopaMiso.ingredientes, contains(Ingrediente.miso));
       expect(Receta.sopaPollo.ingredientes, contains(Ingrediente.pollo));
       expect(Receta.sushi.ingredientes, contains(Ingrediente.pescado));
-      expect(Ingrediente.choclo.uno, 'elote (choclo)');
+      expect(Ingrediente.choclo.uno, 'mazorca de maíz');
       final e = EstadoCasita.fromMap({
         'despensa': {'trigo': 1, 'queso': 1},
       });
