@@ -767,19 +767,6 @@ const KINDS = {
       body: `A ${name} se le antoja ${d.antojo.nombre || "algo rico"}. Si lo cocinan juntos, ganan 15 pescaditos extra 🐟`,
     }),
   },
-  // Una notita nueva pegada en el refri de la casita.
-  notita: {
-    collection: "casita",
-    check: (d, uid) => {
-      const r = Array.isArray(d.refri) ? d.refri : [];
-      return r.length > 0 && r[r.length - 1]?.de === uid;
-    },
-    dedupeKey: (d) => `notita_${d.refri[d.refri.length - 1].id}`,
-    message: (name, d) => {
-      const texto = String(d.refri[d.refri.length - 1].texto || "").slice(0, 80);
-      return { title: "📝 Una notita en el refri", body: `${name} te dejó una notita en el refri: «${texto}»` };
-    },
-  },
   // Le dieron de comer a los pececitos o al pajarito de la casita.
   mascota: {
     collection: "casita",

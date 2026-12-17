@@ -6,6 +6,10 @@ import '../../widgets/elegir_imagen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_user.dart';
+import '../../models/note.dart';
+import '../../services/notes_service.dart';
+import '../notes/notes_screen.dart';
+import '../notes/tablero/editor.dart';
 import '../../services/foto_pixelada.dart';
 import '../../services/pescaditos_service.dart';
 import '../../services/tema_service.dart';
@@ -116,8 +120,33 @@ class CasitaScreen extends StatelessWidget {
           onHornearPan: () => servicio.hornearPan(coupleId, me.uid),
           onRegar: () =>
               servicio.regarMaceta(coupleId, me.uid, [me.uid, ?partner?.uid]),
-          onNotita: (texto) => servicio.pegarNotita(coupleId, me.uid, texto),
-          onQuitarNotita: (id) => servicio.quitarNotita(coupleId, id),
+          notasRefri: NotesService.instance.watchShared(coupleId),
+          onVerNotas: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => NotesScreen(
+                me: me,
+                coupleId: coupleId,
+                partnerUid: partner?.uid ?? '',
+              ),
+            ),
+          ),
+          onEscribirNota: () async {
+            final nota = await Navigator.of(context).push<Note>(
+              MaterialPageRoute(
+                builder: (_) => EditorDeNota(
+                  coupleId: coupleId,
+                  compartida: true,
+                  tienePareja: partner != null,
+                ),
+              ),
+            );
+            if (nota == null) return;
+            await NotesService.instance.addShared(
+              coupleId,
+              me.uid,
+              nota.contenido(),
+            );
+          },
           onDarDeComer: (m) => servicio.darDeComer(coupleId, me.uid, m),
           onRepisa: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -185,8 +214,9 @@ class CasitaView extends StatefulWidget {
     this.onHornearPan,
     this.onRegar,
     this.onAlbum,
-    this.onNotita,
-    this.onQuitarNotita,
+    this.notasRefri,
+    this.onVerNotas,
+    this.onEscribirNota,
     this.onDarDeComer,
     this.onRepisa,
     this.onCocinar,
@@ -274,9 +304,11 @@ class CasitaView extends StatefulWidget {
   /// Regar la maceta (una vez por semana cada uno).
   final Future<Maceta?> Function()? onRegar;
 
-  /// Pegar y despegar notitas del refri (en la cocina).
-  final Future<void> Function(String texto)? onNotita;
-  final Future<void> Function(String id)? onQuitarNotita;
+  /// Las notas de los dos (de la sección Notas), que se ven en el refri de
+  /// la cocina; abrir el tablero y escribir otra.
+  final Stream<List<Note>>? notasRefri;
+  final VoidCallback? onVerNotas;
+  final Future<void> Function()? onEscribirNota;
 
   /// Darles de comer a los pececitos o al pajarito (una vez al día).
   final Future<Comidita?> Function(Mascota m)? onDarDeComer;
@@ -322,6 +354,20 @@ class _CasitaViewState extends State<CasitaView> {
       _categoriasDe(widget.cuartoInicial ?? Cuarto.sala).first;
 
   DateTime get _hoy => widget.hoy ?? DateTime.now();
+
+  /// Las notas del refri: el stream se escucha una sola vez (la tarjeta de
+  /// la cocina y la hoja del refri leen de aquí).
+  final _notasRefri = ValueNotifier<List<Note>>(const []);
+  StreamSubscription<List<Note>>? _subNotas;
+
+  @override
+  void initState() {
+    super.initState();
+    _subNotas = widget.notasRefri?.listen(
+      (n) => _notasRefri.value = n,
+      onError: (_) {},
+    );
+  }
 
   List<Festividad> get _fiestas =>
       Festividad.activas(_hoy, inicioPareja: widget.inicioPareja);
@@ -699,6 +745,8 @@ class _CasitaViewState extends State<CasitaView> {
     _finDeComer?.cancel();
     _finDelCarino?.cancel();
     _finDelEfecto?.cancel();
+    _subNotas?.cancel();
+    _notasRefri.dispose();
     super.dispose();
   }
 
@@ -1026,7 +1074,50 @@ class _CasitaViewState extends State<CasitaView> {
       : (widget.partner?.name ?? 'Tu pareja');
 
   /// Al tocar el cuarto: un lugar, o los gatitos (`null`) para la ropa.
-  void _elegir(Lugar? lugar) => _elegirCat(lugar?.name ?? _catRopa);
+  void _elegir(Lugar? lugar) {
+    // Tocar el refri muestra las notas de los dos pegadas en él.
+    if (lugar == Lugar.refri &&
+        widget.notasRefri != null &&
+        widget.onVerNotas != null) {
+      _abrirRefri();
+      return;
+    }
+    _elegirCat(lugar?.name ?? _catRopa);
+  }
+
+  Future<void> _abrirRefri() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: ValueListenableBuilder<List<Note>>(
+          valueListenable: _notasRefri,
+          builder: (context, notas, _) => RefriCard(
+            notas: notas,
+            yo: widget.me.uid,
+            nombreDe: _nombreDe,
+            enTarjeta: false,
+            onVerTodas: () {
+              Navigator.pop(sheet);
+              widget.onVerNotas!();
+            },
+            onEscribir: widget.onEscribirNota == null
+                ? null
+                : () {
+                    Navigator.pop(sheet);
+                    widget.onEscribirNota!();
+                  },
+            onCambiarRefri: () {
+              Navigator.pop(sheet);
+              _elegirCat(Lugar.refri.name);
+            },
+          ),
+        ),
+      ),
+    ),
+  );
 
   void _elegirCat(String categoria) {
     setState(() => _categoria = categoria);
@@ -2068,15 +2159,18 @@ class _CasitaViewState extends State<CasitaView> {
                 ],
           if (_cuarto == Cuarto.cocina &&
               _estado.abierto(Cuarto.cocina) &&
-              widget.onNotita != null) ...[
+              widget.notasRefri != null &&
+              widget.onVerNotas != null) ...[
             const SizedBox(height: 16),
-            RefriCard(
-              notitas: _estado.refri,
-              yo: widget.me.uid,
-              nombreDe: _nombreDe,
-              onPegar: widget.onNotita!,
-              onQuitar: (id) =>
-                  widget.onQuitarNotita?.call(id) ?? Future.value(),
+            ValueListenableBuilder<List<Note>>(
+              valueListenable: _notasRefri,
+              builder: (context, notas, _) => RefriCard(
+                notas: notas,
+                yo: widget.me.uid,
+                nombreDe: _nombreDe,
+                onVerTodas: widget.onVerNotas!,
+                onEscribir: widget.onEscribirNota,
+              ),
             ),
           ],
           if (_cuarto == Cuarto.sala && widget.onRegar != null) ...[

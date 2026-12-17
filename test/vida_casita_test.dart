@@ -4,20 +4,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taotao/models/app_user.dart';
 import 'package:taotao/models/casita.dart';
+import 'package:taotao/models/note.dart';
 import 'package:taotao/screens/casita/casita_screen.dart';
+import 'package:taotao/screens/casita/cuarto.dart';
 import 'package:taotao/screens/casita/vida_casita.dart';
 
 final me = AppUser(uid: 'a', name: 'nayra', pairCode: '');
 final partner = AppUser(uid: 'b', name: 'Xixi', pairCode: '');
 
-NotitaRefri notita(int i, [String de = 'a']) =>
-    NotitaRefri(id: 'n$i', de: de, texto: 'notita $i', en: i);
+Note nota(int i, [String de = 'a']) =>
+    Note(id: 'n$i', authorId: de, text: 'nota $i', color: 'celeste');
 
 Widget casita(
   EstadoCasita estado, {
   Cuarto cuarto = Cuarto.sala,
   DateTime? hoy,
-  Future<void> Function(String)? onNotita,
+  List<Note> notas = const [],
+  VoidCallback? onVerNotas,
   Future<Comidita?> Function(Mascota)? onDarDeComer,
 }) => MaterialApp(
   home: CasitaView(
@@ -28,8 +31,9 @@ Widget casita(
     onComprar: (c, g, {compraId}) async {},
     onPoner: (l, c) async {},
     onVestir: (g, p, c) async {},
-    onNotita: onNotita ?? (t) async {},
-    onQuitarNotita: (id) async {},
+    notasRefri: Stream.value(notas),
+    onVerNotas: onVerNotas ?? () {},
+    onEscribirNota: () async {},
     onDarDeComer: onDarDeComer ?? (m) async => null,
     onRepisa: () {},
     cuartoInicial: cuarto,
@@ -43,51 +47,75 @@ Future<void> verTodo(WidgetTester t, Finder f) async {
 }
 
 void main() {
-  group('Notitas en el refri', () {
-    test('caben 6: al pegar otra se cae la más vieja', () {
-      var refri = <NotitaRefri>[];
-      for (var i = 0; i < 8; i++) {
-        refri = NotitaRefri.pegar(refri, notita(i));
-      }
-      expect(refri, hasLength(NotitaRefri.caben));
-      expect(refri.first.id, 'n2');
-      expect(refri.last.id, 'n7');
+  group('Notas en el refri', () {
+    test('se lee el título, el texto o los pendientes', () {
+      expect(textoDeNota(nota(1)), 'nota 1');
+      expect(
+        textoDeNota(Note(id: 'x', authorId: 'a', text: 'abc', title: 'Hola')),
+        'Hola',
+      );
+      expect(
+        textoDeNota(
+          Note(
+            id: 'l',
+            authorId: 'a',
+            text: '',
+            items: const [ItemDeLista('Pan'), ItemDeLista('Leche')],
+          ),
+        ),
+        '• Pan\n• Leche',
+      );
     });
 
-    test('se leen del estado', () {
-      final e = EstadoCasita.fromMap({
-        'refri': [
-          notita(1).datos(),
-          {'id': 'mala'},
-          notita(2, 'b').datos(),
-        ],
-      });
-      expect(e.refri.map((n) => n.id), ['n1', 'n2']);
-    });
-
-    testWidgets('pegar una notita desde la cocina', (t) async {
-      String? pegada;
+    testWidgets('las notas de los dos se ven en el refri de la cocina', (
+      t,
+    ) async {
+      var abiertas = 0;
       await t.binding.setSurfaceSize(const Size(400, 1600));
       await t.pumpWidget(
         casita(
           EstadoCasita.fromMap({
             'tenemos': ['cuarto_cocina'],
-            'refri': [notita(1, 'b').datos()],
           }),
           cuarto: Cuarto.cocina,
-          onNotita: (texto) async => pegada = texto,
+          notas: [for (var i = 0; i < 8; i++) nota(i, i.isEven ? 'a' : 'b')],
+          onVerNotas: () => abiertas++,
         ),
       );
       await t.pump();
-      await verTodo(t, find.byKey(const Key('refri-escribir')));
-      expect(find.text('notita 1'), findsOne);
-      expect(find.text('— Xixi'), findsOne);
-      await t.tap(find.byKey(const Key('refri-escribir')));
+      await verTodo(t, find.byKey(const Key('refri-ver-todas')));
+      // Se pegan las 6 más nuevas.
+      expect(find.text('nota 5'), findsOne);
+      expect(find.text('nota 6'), findsNothing);
+      expect(find.text('— Xixi'), findsWidgets);
+      expect(find.text('Ver las 8 notas'), findsOne);
+      await t.ensureVisible(find.text('nota 1'));
       await t.pumpAndSettle();
-      await t.enterText(find.byKey(const Key('notita-texto')), 'Te quiero');
-      await t.tap(find.byKey(const Key('notita-pegar')));
+      await t.tap(find.text('nota 1'));
+      expect(abiertas, 1);
+    });
+
+    testWidgets('tocar el refri abre las notas', (t) async {
+      await t.binding.setSurfaceSize(const Size(400, 1600));
+      await t.pumpWidget(
+        casita(
+          EstadoCasita.fromMap({
+            'tenemos': ['cuarto_cocina'],
+          }),
+          cuarto: Cuarto.cocina,
+          notas: [nota(1, 'b')],
+        ),
+      );
+      await t.pump();
+      final cuarto = find.byType(CuartoVivo).first;
+      final r = t.getRect(cuarto);
+      // El refri está en (4..20, 18..64) del dibujo de 80×104.
+      await t.tapAt(
+        Offset(r.left + r.width * 12 / 80, r.top + r.height * 40 / 104),
+      );
       await t.pumpAndSettle();
-      expect(pegada, 'Te quiero');
+      expect(find.byKey(const Key('refri-cambiar')), findsOne);
+      expect(find.text('nota 1'), findsWidgets);
     });
   });
 

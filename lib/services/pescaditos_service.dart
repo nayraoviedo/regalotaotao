@@ -999,46 +999,6 @@ class PescaditosService {
     });
   }
 
-  /// [uid] pega una notita en el refri (si ya no caben, se cae la más
-  /// vieja) y le avisa a la pareja.
-  Future<void> pegarNotita(String coupleId, String uid, String texto) async {
-    final limpio = texto.trim();
-    if (limpio.isEmpty) return;
-    final ahora = DateTime.now().millisecondsSinceEpoch;
-    final nueva = NotitaRefri(
-      id: '${uid.hashCode.abs()}_$ahora',
-      de: uid,
-      texto: limpio.length > NotitaRefri.largo
-          ? limpio.substring(0, NotitaRefri.largo)
-          : limpio,
-      en: ahora,
-    );
-    final ref = _estado(coupleId);
-    await Db.instance.runTransaction((tx) async {
-      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
-      tx.set(ref, {
-        'refri': [
-          for (final n in NotitaRefri.pegar(estado.refri, nueva)) n.datos(),
-        ],
-      }, SetOptions(merge: true));
-    });
-    NotifyService.instance.send(NotifyKind.notita, coupleId, 'estado');
-  }
-
-  /// Despega una notita del refri.
-  Future<void> quitarNotita(String coupleId, String id) async {
-    final ref = _estado(coupleId);
-    await Db.instance.runTransaction((tx) async {
-      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
-      tx.set(ref, {
-        'refri': [
-          for (final n in estado.refri)
-            if (n.id != id) n.datos(),
-        ],
-      }, SetOptions(merge: true));
-    });
-  }
-
   /// [uid] le da de comer a [m] (una vez al día). Devuelve cómo quedó, o
   /// null si ya había comido hoy.
   Future<Comidita?> darDeComer(String coupleId, String uid, Mascota m) async {

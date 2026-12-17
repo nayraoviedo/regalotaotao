@@ -1631,16 +1631,6 @@ service cloud.firestore {
             && request.resource.data.get('ultimoMov', null) == antes('ultimoMov', null)
             && request.resource.data.get('tenemos', []) == antes('tenemos', []);
         }
-        // La notita que se acaba de pegar en el refri (la última).
-        function notitaNueva(r) {
-          let n = r[r.size() - 1];
-          return r.removeAll(antes('refri', [])).size() == 1
-            && n is map
-            && n.keys().hasOnly(['id', 'de', 'texto', 'en'])
-            && n.de == me()
-            && n.id is string
-            && n.texto is string && n.texto.size() >= 1 && n.texto.size() <= 80;
-        }
         // Llega un movimiento nuevo y el monedero cambia exactamente por él.
         function conMovimiento() {
           let id = request.resource.data.ultimoMov;
@@ -1662,7 +1652,7 @@ service cloud.firestore {
                          'aportes', 'propuesta', 'pushSentFor', 'bebes', 'sembrado',
                          'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro',
                          'pan', 'avisarPan', 'maceta', 'antojo', 'oferta',
-                         'refri', 'mascotas'])
+                         'mascotas'])
           // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
           // qué gatito pertenece cada prenda nueva ({gorrito: naranja}).
           && request.resource.data.get('comidas', {}) is map
@@ -1698,12 +1688,6 @@ service cloud.firestore {
           && (request.resource.data.get('mascotas', {}).get('ultima', null)
                 == antes('mascotas', {}).get('ultima', null)
               || request.resource.data.mascotas.ultima.por == me())
-          // Notitas en el refri: a lo más 6; se pueden despegar, y la nueva
-          // (una a la vez, al final) es de quien la pega.
-          && request.resource.data.get('refri', []) is list
-          && request.resource.data.get('refri', []).size() <= 6
-          && (antes('refri', []).hasAll(request.resource.data.get('refri', []))
-              || notitaNueva(request.resource.data.refri))
           // Lo que a uno se le antoja ({id, receta, nombre, de, en}): solo lo
           // pide uno de los dos, a su nombre.
           && (!('antojo' in request.resource.data)

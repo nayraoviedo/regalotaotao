@@ -496,18 +496,8 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
     await ok('B pide otro antojo y lo quita', setDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo:{...antojo,id:'x_2',de:'B'}},{merge:true}).then(()=>updateDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo:deleteField()})));
   }
   {
-    // Notitas en el refri, comida de la pecera y colecciones.
+    // Comida de la pecera y colecciones.
     const est = doc(db('A'),'couples/c1/casita/estado');
-    const nota = (de, i, texto='hola') => ({id:'n'+i, de, texto, en:i});
-    await ok('A pega una notita', setDoc(est,{refri:[nota('A',1)]},{merge:true}));
-    await no('no se pega a nombre de otro', setDoc(est,{refri:[nota('A',1),nota('B',2)]},{merge:true}));
-    await no('las notitas son cortas', setDoc(est,{refri:[nota('A',1),nota('A',2,'x'.repeat(81))]},{merge:true}));
-    await no('una notita a la vez', setDoc(est,{refri:[nota('A',1),nota('A',2),nota('A',3)]},{merge:true}));
-    await ok('B pega otra al final', setDoc(doc(db('B'),'couples/c1/casita/estado'),{refri:[nota('A',1),nota('B',2)]},{merge:true}));
-    await no('no se cambia la notita de otro', setDoc(est,{refri:[nota('A',1),nota('B',2,'otra cosa')]},{merge:true}));
-    await ok('A despega la de B', setDoc(est,{refri:[nota('A',1)]},{merge:true}));
-    await no('no caben más de 6', setDoc(est,{refri:[1,2,3,4,5,6,7].map(i=>nota('A',i))},{merge:true}));
-    await no('C no pega notitas en otra casita', setDoc(doc(db('C'),'couples/c1/casita/estado'),{refri:[nota('C',9)]},{merge:true}));
     const comida = {pajarito:{dia:'2026-12-17',dias:1,racha:1,por:'A'},ultima:{que:'pajarito',por:'A',dia:'2026-12-17'}};
     await ok('A le da de comer al pajarito', setDoc(est,{mascotas:comida},{merge:true}));
     await no('no se le da de comer a nombre de otro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{mascotas:{...comida,ultima:{que:'pecera',por:'A',dia:'2026-12-18'}}},{merge:true}));

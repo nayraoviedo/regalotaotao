@@ -3426,15 +3426,11 @@ class EstadoCasita {
     this.maceta = Maceta.nueva,
     this.antojo,
     this.oferta,
-    this.refri = const [],
     this.mascotas = const {},
     this.ultimaComida,
   });
 
   static const vacio = EstadoCasita();
-
-  /// Las notitas pegadas en el refri (la última va al final).
-  final List<NotitaRefri> refri;
 
   /// Cuánto le dieron de comer a cada [Mascota].
   final Map<Mascota, Comidita> mascotas;
@@ -3821,10 +3817,6 @@ class EstadoCasita {
       maceta: Maceta.fromMap(d['maceta']),
       antojo: Antojo.fromMap(d['antojo']),
       oferta: d['oferta'] as String?,
-      refri: [
-        for (final n in (d['refri'] as List?) ?? const [])
-          ?NotitaRefri.fromMap(n),
-      ],
       mascotas: {
         for (final m in Mascota.values)
           if ((d['mascotas'] as Map?)?[m.name] case final x?)
@@ -4711,51 +4703,6 @@ class Maceta {
     ),
     _ => nueva,
   };
-}
-
-/// Una notita pegada en el refri de la cocina (`casita/estado.refri`).
-class NotitaRefri {
-  const NotitaRefri({
-    required this.id,
-    required this.de,
-    required this.texto,
-    required this.en,
-  });
-
-  /// Cuántas caben en el refri (al pegar otra se cae la más vieja).
-  static const caben = 6;
-
-  /// Lo más largo que puede ser una notita.
-  static const largo = 80;
-
-  final String id;
-
-  /// uid de quien la pegó.
-  final String de;
-  final String texto;
-
-  /// Cuándo la pegó (milisegundos).
-  final int en;
-
-  Map<String, Object> datos() => {'id': id, 'de': de, 'texto': texto, 'en': en};
-
-  static NotitaRefri? fromMap(Object? m) => switch (m) {
-    {
-      'id': final String id,
-      'de': final String de,
-      'texto': final String texto,
-      'en': final num en,
-    } =>
-      NotitaRefri(id: id, de: de, texto: texto, en: en.toInt()),
-    _ => null,
-  };
-
-  /// El refri después de pegar [nueva]: va al final y, si ya no caben, se
-  /// cae la más vieja.
-  static List<NotitaRefri> pegar(List<NotitaRefri> refri, NotitaRefri nueva) {
-    final todas = [...refri, nueva];
-    return todas.length > caben ? todas.sublist(todas.length - caben) : todas;
-  }
 }
 
 /// A quién se le da de comer: los pececitos de la pecera o el pajarito.

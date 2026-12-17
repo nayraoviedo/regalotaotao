@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/note.dart';
 import '../../services/pescaditos_service.dart';
+import '../notes/tablero/notas_style.dart';
 import '../../theme.dart';
 import '../../widgets/doodle.dart';
 import '../../widgets/texto_doodle.dart';
 import 'cuarto.dart';
 
-/// Lo que hace que la casita se sienta viva: notitas en el refri, darles de
+/// Lo que hace que la casita se sienta viva: las notas en el refri, darles de
 /// comer a la pecera y al pajarito, jugar con los juguetes, y la repisa de
 /// premios y colecciones.
 
@@ -24,193 +26,183 @@ TextStyle get _titulo =>
     TextStyle(color: AppTheme.azul, fontWeight: FontWeight.w700, fontSize: 15);
 
 // ------------------------------------------------------------------ refri
-/// Las notitas del refri, con el botón para pegar otra.
+/// Las notas de los dos (las de la sección Notas), pegadas en el refri de
+/// la cocina. Tocar una abre el tablero; también se puede escribir otra.
 class RefriCard extends StatelessWidget {
   const RefriCard({
     super.key,
-    required this.notitas,
+    required this.notas,
     required this.yo,
     required this.nombreDe,
-    required this.onPegar,
-    required this.onQuitar,
+    required this.onVerTodas,
+    this.onEscribir,
+    this.onCambiarRefri,
+    this.enTarjeta = true,
   });
 
-  final List<NotitaRefri> notitas;
+  final List<Note> notas;
   final String yo;
   final String Function(String uid) nombreDe;
-  final Future<void> Function(String texto) onPegar;
-  final Future<void> Function(String id) onQuitar;
+  final VoidCallback onVerTodas;
+  final VoidCallback? onEscribir;
 
-  static const _colores = [
-    Color(0xFFFFF3B0),
-    Color(0xFFD9ECFF),
-    Color(0xFFE3F4D7),
-    Color(0xFFFFE2C6),
-  ];
+  /// Para elegir otro refri en la tienda (en la hoja que sale al tocarlo).
+  final VoidCallback? onCambiarRefri;
 
-  Future<void> _escribir(BuildContext context) async {
-    final ctrl = TextEditingController();
-    final texto = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Una notita para el refri'),
-        content: TextField(
-          key: const Key('notita-texto'),
-          controller: ctrl,
-          autofocus: true,
-          maxLength: NotitaRefri.largo,
-          maxLines: 3,
-          minLines: 1,
-          decoration: const InputDecoration(
-            hintText: 'Te dejé el último pedazo de torta…',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            key: const Key('notita-pegar'),
-            onPressed: () => Navigator.pop(context, ctrl.text),
-            child: const Text('Pegar'),
-          ),
-        ],
-      ),
-    );
-    if (texto == null || texto.trim().isEmpty) return;
-    try {
-      await onPegar(texto);
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo pegar. Prueba otra vez.')),
-        );
-      }
-    }
-  }
+  /// En false se dibuja sin el fondo blanco (dentro de una hoja de abajo).
+  final bool enTarjeta;
+
+  /// Cuántas notas se ven en el refri: las más nuevas.
+  static const caben = 6;
 
   @override
   Widget build(BuildContext context) {
-    return _tarjeta(
-      key: const Key('refri-card'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Notitas en el refri', style: _titulo),
-          const SizedBox(height: 2),
-          Text(
-            notitas.isEmpty
-                ? 'Déjale un mensajito a tu pareja. Le llega un aviso.'
-                : 'Caben ${NotitaRefri.caben}. Al pegar otra, se cae la más '
-                      'vieja.',
-            style: const TextStyle(color: AppTheme.gris, fontSize: 13),
-          ),
-          if (notitas.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (i, n) in notitas.reversed.indexed)
-                  _Notita(
-                    notita: n,
-                    color: _colores[n.en % _colores.length],
-                    inclinada: i.isEven,
-                    de: n.de == yo ? 'Tú' : nombreDe(n.de),
-                    onQuitar: () => onQuitar(n.id),
-                  ),
-              ],
-            ),
-          ],
+    final pegadas = notas.take(caben).toList();
+    final contenido = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Notas en el refri', style: _titulo),
+        const SizedBox(height: 2),
+        Text(
+          notas.isEmpty
+              ? 'Aquí se pegan las notas de los dos que escriben en Notas.'
+              : 'Las notas de los dos, de la sección Notas. Toca una para '
+                    'verla.',
+          style: const TextStyle(color: AppTheme.gris, fontSize: 13),
+        ),
+        if (pegadas.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              key: const Key('refri-escribir'),
-              onPressed: () => _escribir(context),
-              icon: const Doodle(Icons.edit),
-              label: const Text('Pegar una notita'),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (i, n) in pegadas.indexed)
+                _Notita(
+                  key: Key('refri-nota-${n.id}'),
+                  nota: n,
+                  inclinada: i.isEven,
+                  de: n.authorId == yo ? 'Tú' : nombreDe(n.authorId),
+                  onTap: onVerTodas,
+                ),
+            ],
           ),
         ],
-      ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (onEscribir != null)
+              FilledButton.tonalIcon(
+                key: const Key('refri-escribir'),
+                onPressed: onEscribir,
+                icon: const Doodle(Icons.edit),
+                label: const Text('Escribir una nota'),
+              ),
+            if (notas.isNotEmpty)
+              OutlinedButton(
+                key: const Key('refri-ver-todas'),
+                onPressed: onVerTodas,
+                child: Text(
+                  notas.length > caben
+                      ? 'Ver las ${notas.length} notas'
+                      : 'Ver en Notas',
+                ),
+              ),
+            if (onCambiarRefri != null)
+              TextButton(
+                key: const Key('refri-cambiar'),
+                onPressed: onCambiarRefri,
+                child: const Text('Cambiar el refri'),
+              ),
+          ],
+        ),
+      ],
     );
+    return enTarjeta
+        ? _tarjeta(key: const Key('refri-card'), child: contenido)
+        : contenido;
   }
+}
+
+/// Lo que se lee de una nota en el refri: el título, o el texto, o los
+/// primeros pendientes de una lista.
+String textoDeNota(Note n) {
+  if (n.title case final t? when t.trim().isNotEmpty) return t.trim();
+  if (n.items case final items? when items.isNotEmpty) {
+    return items.take(3).map((i) => '• ${i.texto}').join('\n');
+  }
+  return n.text.trim();
 }
 
 class _Notita extends StatelessWidget {
   const _Notita({
-    required this.notita,
-    required this.color,
+    super.key,
+    required this.nota,
     required this.inclinada,
     required this.de,
-    required this.onQuitar,
+    required this.onTap,
   });
 
-  final NotitaRefri notita;
-  final Color color;
+  final Note nota;
   final bool inclinada;
   final String de;
-  final VoidCallback onQuitar;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final color = NotasStyle.color(nota.color);
     return Transform.rotate(
       angle: inclinada ? -0.03 : 0.03,
-      child: Container(
-        width: 140,
-        padding: const EdgeInsets.fromLTRB(10, 6, 4, 8),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(4),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x22000000),
-              blurRadius: 3,
-              offset: Offset(1, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                // El imancito.
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: AppTheme.azul,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const Spacer(),
-                InkWell(
-                  onTap: onQuitar,
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Doodle(Icons.close, size: 14, color: AppTheme.gris),
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              notita.texto,
-              style: TextStyle(
-                fontFamily: AppTheme.manuscrita,
-                fontSize: 17,
-                color: AppTheme.azul,
-                height: 1.1,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 140,
+          padding: const EdgeInsets.fromLTRB(10, 6, 8, 8),
+          decoration: BoxDecoration(
+            color: color.relleno,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: color.borde, width: 1),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x22000000),
+                blurRadius: 3,
+                offset: Offset(1, 2),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '— $de',
-              style: const TextStyle(color: AppTheme.gris, fontSize: 11),
-            ),
-          ],
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // El imancito.
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: AppTheme.azul,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                textoDeNota(nota),
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTheme.manuscrita,
+                  fontSize: 17,
+                  color: AppTheme.azul,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '— $de',
+                style: const TextStyle(color: AppTheme.gris, fontSize: 11),
+              ),
+            ],
+          ),
         ),
       ),
     );
