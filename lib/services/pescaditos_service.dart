@@ -995,6 +995,115 @@ class PescaditosService {
     });
   }
 
+  /// [uid] pega una notita en el refri (si ya no caben, se cae la más
+  /// vieja) y le avisa a la pareja.
+  Future<void> pegarNotita(String coupleId, String uid, String texto) async {
+    final limpio = texto.trim();
+    if (limpio.isEmpty) return;
+    final ahora = DateTime.now().millisecondsSinceEpoch;
+    final nueva = NotitaRefri(
+      id: '${uid.hashCode.abs()}_$ahora',
+      de: uid,
+      texto: limpio.length > NotitaRefri.largo
+          ? limpio.substring(0, NotitaRefri.largo)
+          : limpio,
+      en: ahora,
+    );
+    final ref = _estado(coupleId);
+    await Db.instance.runTransaction((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      tx.set(ref, {
+        'refri': [
+          for (final n in NotitaRefri.pegar(estado.refri, nueva)) n.datos(),
+        ],
+      }, SetOptions(merge: true));
+    });
+    NotifyService.instance.send(NotifyKind.notita, coupleId, 'estado');
+  }
+
+  /// Despega una notita del refri.
+  Future<void> quitarNotita(String coupleId, String id) async {
+    final ref = _estado(coupleId);
+    await Db.instance.runTransaction((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      tx.set(ref, {
+        'refri': [
+          for (final n in estado.refri)
+            if (n.id != id) n.datos(),
+        ],
+      }, SetOptions(merge: true));
+    });
+  }
+
+  /// [uid] le da de comer a [m] (una vez al día). Devuelve cómo quedó, o
+  /// null si ya había comido hoy.
+  Future<Comidita?> darDeComer(String coupleId, String uid, Mascota m) async {
+    final ref = _estado(coupleId);
+    final hoy = DateTime.now();
+    final nueva = await Db.instance.runTransaction<Comidita?>((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      final nueva = estado.comidita(m).darDeComer(uid, hoy);
+      if (nueva == null) return null;
+      tx.set(ref, {
+        'mascotas': {
+          m.name: nueva.datos(),
+          'ultima': {'que': m.name, 'por': uid, 'dia': nueva.dia},
+        },
+      }, SetOptions(merge: true));
+      return nueva;
+    });
+    if (nueva != null) {
+      NotifyService.instance.send(NotifyKind.mascota, coupleId, 'estado');
+    }
+    return nueva;
+  }
+
+  /// Cobran el premio de una colección completa (una sola vez por pareja).
+  /// Devuelve cuánto ganaron (0 si ya lo habían cobrado o no está completa).
+  Future<int> cobrarColeccion(
+    String coupleId,
+    String uid,
+    Coleccion coleccion,
+  ) async {
+    final ref = _estado(coupleId);
+    final movRef = _movs(coupleId).doc(coleccion.movId);
+    final ganado = await Db.instance.runTransaction<int>((tx) async {
+      if ((await tx.get(movRef)).exists) return 0;
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      if (!coleccion.completa(estado.tenemos)) return 0;
+      tx.set(movRef, {
+        'tipo': Movimiento.coleccion,
+        'uid': uid,
+        'cantidad': Coleccion.premio,
+        'ref': coleccion.name,
+        'creadoEn': FieldValue.serverTimestamp(),
+      });
+      tx.set(ref, {
+        'pescaditos': estado.pescaditos + Coleccion.premio,
+        'ultimoMov': movRef.id,
+      }, SetOptions(merge: true));
+      return Coleccion.premio;
+    });
+    if (ganado > 0) {
+      ultimaGanancia.value = Ganancia(
+        ganado,
+        'completaron «${coleccion.nombre}»',
+      );
+    }
+    return ganado;
+  }
+
+  /// Las colecciones que ya cobraron (por sus movimientos).
+  Stream<Set<Coleccion>> coleccionesCobradas(String coupleId) => _movs(coupleId)
+      .where('tipo', isEqualTo: Movimiento.coleccion)
+      .snapshots()
+      .map(
+        (q) => {
+          for (final d in q.docs)
+            ?Coleccion.deNombre(d.data()['ref'] as String?),
+        },
+      );
+
   /// Le pone nombre a un gatito bebé adoptado.
   Future<void> nombrarBebe(String coupleId, Cosa bebe, String nombre) =>
       _estado(coupleId).set({

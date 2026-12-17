@@ -422,6 +422,36 @@ service cloud.firestore {
         }
         // Una carta sorpresa animada: 30 pescaditos por carta, y la carta
         // (de esta persona, marcada como sorpresa) se crea a la vez.
+        // Las colecciones de la tienda (lib/models/casita.dart,
+        // Coleccion): 40 al juntar todas las cosas de una, una sola vez.
+        function colecciones() {
+          return {
+            'pajaritos': ['pajarito_azul', 'pajarito_canario', 'pajarito_rosa'],
+            'peceras': ['pecera_pececito', 'pecera_pareja', 'pecera_koi'],
+            'banda': ['piano', 'bateria', 'arpa'],
+            'lentes': ['lentes', 'lentes_sol', 'lentes_redondos', 'lentes_corazon',
+                       'lentes_estrella', 'lentes_pasta'],
+            'bosquecito': ['arbol_manzano', 'arbol_cerezo', 'arbol_naranjo',
+                           'arbol_limonero', 'arbol_durazno'],
+            'estanques': ['estanque_peces', 'estanque_fuente', 'estanque_koi',
+                          'estanque_koi_loto'],
+            'pijamada': ['pijama_estrellas', 'pijama_rayas', 'pijama_corazones',
+                         'pijama_dino'],
+            'plantitas': ['planta_cactus', 'planta_monstera', 'planta_suculentas',
+                          'planta_helecho', 'planta_bonsai', 'planta_girasol'],
+            'juguetes': ['ratoncitos', 'cubos', 'patito_hule', 'balde_juguetes',
+                         'movil_estrellas'],
+            'estrellas': ['telescopio', 'puf_estrellas', 'farolitos_papel',
+                          'cuarto_terraza']
+          };
+        }
+        function coleccion(d) {
+          return d.tipo == 'coleccion'
+            && d.ref is string && d.ref in colecciones()
+            && movId == 'coleccion_' + d.ref
+            && d.cantidad == 40
+            && get(estadoPath()).data.get('tenemos', []).hasAll(colecciones()[d.ref]);
+        }
         function carta(d) {
           let c = getAfter(/databases/$(database)/documents/couples/$(coupleId)/letters/$(d.ref));
           return d.tipo == 'carta'
@@ -1601,6 +1631,16 @@ service cloud.firestore {
             && request.resource.data.get('ultimoMov', null) == antes('ultimoMov', null)
             && request.resource.data.get('tenemos', []) == antes('tenemos', []);
         }
+        // La notita que se acaba de pegar en el refri (la última).
+        function notitaNueva(r) {
+          let n = r[r.size() - 1];
+          return r.removeAll(antes('refri', [])).size() == 1
+            && n is map
+            && n.keys().hasOnly(['id', 'de', 'texto', 'en'])
+            && n.de == me()
+            && n.id is string
+            && n.texto is string && n.texto.size() >= 1 && n.texto.size() <= 80;
+        }
         // Llega un movimiento nuevo y el monedero cambia exactamente por él.
         function conMovimiento() {
           let id = request.resource.data.ultimoMov;
@@ -1621,7 +1661,8 @@ service cloud.firestore {
                          'ropa', 'ropaDueno', 'topes', 'foto', 'fotoJpg', 'regalos', 'meta', 'ahorrado',
                          'aportes', 'propuesta', 'pushSentFor', 'bebes', 'sembrado',
                          'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro',
-                         'pan', 'avisarPan', 'maceta', 'antojo', 'oferta'])
+                         'pan', 'avisarPan', 'maceta', 'antojo', 'oferta',
+                         'refri', 'mascotas'])
           // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
           // qué gatito pertenece cada prenda nueva ({gorrito: naranja}).
           && request.resource.data.get('comidas', {}) is map
@@ -1651,6 +1692,18 @@ service cloud.firestore {
               || request.resource.data.avisarPan is timestamp)
           // La maceta que crece si la riegan los dos: {etapa, semana, regaron}.
           && request.resource.data.get('maceta', {}) is map
+          // Lo que comieron los pececitos y el pajarito:
+          // {pecera: {dia, dias, racha, por}, ultima: {que, por, dia}}.
+          && request.resource.data.get('mascotas', {}) is map
+          && (request.resource.data.get('mascotas', {}).get('ultima', null)
+                == antes('mascotas', {}).get('ultima', null)
+              || request.resource.data.mascotas.ultima.por == me())
+          // Notitas en el refri: a lo más 6; se pueden despegar, y la nueva
+          // (una a la vez, al final) es de quien la pega.
+          && request.resource.data.get('refri', []) is list
+          && request.resource.data.get('refri', []).size() <= 6
+          && (antes('refri', []).hasAll(request.resource.data.get('refri', []))
+              || notitaNueva(request.resource.data.refri))
           // Lo que a uno se le antoja ({id, receta, nombre, de, en}): solo lo
           // pide uno de los dos, a su nombre.
           && (!('antojo' in request.resource.data)
@@ -1903,6 +1956,36 @@ service cloud.firestore {
             && despues.get('cocinado', {}).get('en', 0)
                  != get(estadoPath()).data.get('cocinado', {}).get('en', 0);
         }
+        // Las colecciones de la tienda (lib/models/casita.dart,
+        // Coleccion): 40 al juntar todas las cosas de una, una sola vez.
+        function colecciones() {
+          return {
+            'pajaritos': ['pajarito_azul', 'pajarito_canario', 'pajarito_rosa'],
+            'peceras': ['pecera_pececito', 'pecera_pareja', 'pecera_koi'],
+            'banda': ['piano', 'bateria', 'arpa'],
+            'lentes': ['lentes', 'lentes_sol', 'lentes_redondos', 'lentes_corazon',
+                       'lentes_estrella', 'lentes_pasta'],
+            'bosquecito': ['arbol_manzano', 'arbol_cerezo', 'arbol_naranjo',
+                           'arbol_limonero', 'arbol_durazno'],
+            'estanques': ['estanque_peces', 'estanque_fuente', 'estanque_koi',
+                          'estanque_koi_loto'],
+            'pijamada': ['pijama_estrellas', 'pijama_rayas', 'pijama_corazones',
+                         'pijama_dino'],
+            'plantitas': ['planta_cactus', 'planta_monstera', 'planta_suculentas',
+                          'planta_helecho', 'planta_bonsai', 'planta_girasol'],
+            'juguetes': ['ratoncitos', 'cubos', 'patito_hule', 'balde_juguetes',
+                         'movil_estrellas'],
+            'estrellas': ['telescopio', 'puf_estrellas', 'farolitos_papel',
+                          'cuarto_terraza']
+          };
+        }
+        function coleccion(d) {
+          return d.tipo == 'coleccion'
+            && d.ref is string && d.ref in colecciones()
+            && movId == 'coleccion_' + d.ref
+            && d.cantidad == 40
+            && get(estadoPath()).data.get('tenemos', []).hasAll(colecciones()[d.ref]);
+        }
         function carta(d) {
           let c = getAfter(/databases/$(database)/documents/couples/$(coupleId)/letters/$(d.ref));
           return d.tipo == 'carta'
@@ -1919,7 +2002,8 @@ service cloud.firestore {
           && getAfter(estadoPath()).data.get('ultimoMov', null) == movId
           && (ganancia(request.resource.data) || compra(request.resource.data)
               || carta(request.resource.data) || reparto(request.resource.data)
-              || mercado(request.resource.data) || antojo(request.resource.data));
+              || mercado(request.resource.data) || antojo(request.resource.data)
+              || coleccion(request.resource.data));
         // Nadie los cambia ni los borra (el Worker marca el aviso con su
         // propia cuenta de servicio).
         allow update, delete: if false;

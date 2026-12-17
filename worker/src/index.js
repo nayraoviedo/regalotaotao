@@ -209,6 +209,17 @@ const NOMBRES_CASITA = {
   ajos: "dientes de ajo para sembrar",
   paltos: "una semilla de aguacate (palta)",
   berenjenas: "semillas de berenjena",
+  cuarto_terraza: "la terraza",
+  piso_terraza_ladrillo: "piso de ladrillo para la terraza",
+  telescopio: "un telescopio",
+  telescopio_dorado: "un telescopio dorado",
+  cojines_terraza: "cojines para la terraza",
+  puf_estrellas: "pufs de estrellas",
+  manta_picnic: "una mantita de picnic",
+  guirnalda_terraza: "una guirnalda de luces",
+  farolitos_papel: "farolitos de papel",
+  macetas_terraza: "macetitas para la terraza",
+  enredadera_flores: "una enredadera con flores",
   pepinos: "semillas de pepino",
   ajies: "semillas de ají",
   frijoles: "semillas de frijol",
@@ -722,6 +733,29 @@ const KINDS = {
       title: "🤤 Un antojo",
       body: `A ${name} se le antoja ${d.antojo.nombre || "algo rico"}. Si lo cocinan juntos, ganan 15 pescaditos extra 🐟`,
     }),
+  },
+  // Una notita nueva pegada en el refri de la casita.
+  notita: {
+    collection: "casita",
+    check: (d, uid) => {
+      const r = Array.isArray(d.refri) ? d.refri : [];
+      return r.length > 0 && r[r.length - 1]?.de === uid;
+    },
+    dedupeKey: (d) => `notita_${d.refri[d.refri.length - 1].id}`,
+    message: (name, d) => {
+      const texto = String(d.refri[d.refri.length - 1].texto || "").slice(0, 80);
+      return { title: "📝 Una notita en el refri", body: `${name} te dejó una notita en el refri: «${texto}»` };
+    },
+  },
+  // Le dieron de comer a los pececitos o al pajarito de la casita.
+  mascota: {
+    collection: "casita",
+    check: (d, uid) => d.mascotas?.ultima?.por === uid,
+    dedupeKey: (d) => `comida_${d.mascotas.ultima.que}_${d.mascotas.ultima.dia}`,
+    message: (name, d) =>
+      d.mascotas.ultima.que === "pajarito"
+        ? { title: "🐦 Pío, pío", body: `${name} ya le dio de comer al pajarito. ¡Está cantando!` }
+        : { title: "🐠 Pececitos felices", body: `${name} ya les dio de comer a los pececitos` },
   },
   // Juegos de pareja: al empezar una partida le toca a la pareja; cuando
   // la pareja responde, quien empezó ya puede ver los resultados.
