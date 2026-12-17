@@ -9,7 +9,19 @@ import '../../widgets/doodle.dart';
 /// Corazoncitos que suben encima del cuarto mientras les hacen cariño a
 /// los gatitos, con su "prrr".
 class Corazoncitos extends StatefulWidget {
-  const Corazoncitos({super.key});
+  const Corazoncitos({
+    super.key,
+    this.texto = 'prrr… prrr…',
+    this.icono = Icons.favorite,
+    this.color = const Color(0xFFE5675F),
+  });
+
+  /// Lo que se lee encima (también sirve para el juego y la comida).
+  final String texto;
+
+  /// Lo que sube: corazones, burbujas, notitas musicales, estrellitas.
+  final IconData icono;
+  final Color color;
 
   static const dura = Duration(milliseconds: 2600);
 
@@ -61,7 +73,7 @@ class _CorazoncitosState extends State<Corazoncitos>
                 child: Opacity(
                   opacity: t < 0.85 ? 1 : (1 - t) / 0.15,
                   child: Text(
-                    'prrr… prrr…',
+                    widget.texto,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: AppTheme.manuscrita,
@@ -89,11 +101,7 @@ class _CorazoncitosState extends State<Corazoncitos>
       top: y,
       child: Opacity(
         opacity: (1 - avance).clamp(0, 1),
-        child: Doodle(
-          Icons.favorite,
-          size: tam,
-          color: const Color(0xFFE5675F),
-        ),
+        child: Doodle(widget.icono, size: tam, color: widget.color),
       ),
     );
   }

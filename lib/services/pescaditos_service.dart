@@ -532,7 +532,11 @@ class PescaditosService {
         else ...{
           if (cosa.lugar case final l? when !cosa.semilla)
             'puestos.${l.name}': cosa.id,
-          if (cosa.parte case final p? when gatito != null) ...{
+          // Un conjunto de pareja se lo ponen los dos, y no tiene dueño.
+          if (cosa.parte case final p? when gatito != null && cosa.deDos) ...{
+            'ropa.naranja.${p.name}': cosa.id,
+            'ropa.blanco.${p.name}': cosa.id,
+          } else if (cosa.parte case final p? when gatito != null) ...{
             'ropa.$gatito.${p.name}': cosa.id,
             'ropaDueno.${cosa.id}': gatito,
           },
@@ -995,6 +999,75 @@ class PescaditosService {
     });
   }
 
+  /// [uid] le da de comer a [m] (una vez al día). Devuelve cómo quedó, o
+  /// null si ya había comido hoy.
+  Future<Comidita?> darDeComer(String coupleId, String uid, Mascota m) async {
+    final ref = _estado(coupleId);
+    final hoy = DateTime.now();
+    final nueva = await Db.instance.runTransaction<Comidita?>((tx) async {
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      final nueva = estado.comidita(m).darDeComer(uid, hoy);
+      if (nueva == null) return null;
+      tx.set(ref, {
+        'mascotas': {
+          m.name: nueva.datos(),
+          'ultima': {'que': m.name, 'por': uid, 'dia': nueva.dia},
+        },
+      }, SetOptions(merge: true));
+      return nueva;
+    });
+    if (nueva != null) {
+      NotifyService.instance.send(NotifyKind.mascota, coupleId, 'estado');
+    }
+    return nueva;
+  }
+
+  /// Cobran el premio de una colección completa (una sola vez por pareja).
+  /// Devuelve cuánto ganaron (0 si ya lo habían cobrado o no está completa).
+  Future<int> cobrarColeccion(
+    String coupleId,
+    String uid,
+    Coleccion coleccion,
+  ) async {
+    final ref = _estado(coupleId);
+    final movRef = _movs(coupleId).doc(coleccion.movId);
+    final ganado = await Db.instance.runTransaction<int>((tx) async {
+      if ((await tx.get(movRef)).exists) return 0;
+      final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
+      if (!coleccion.completa(estado.tenemos)) return 0;
+      tx.set(movRef, {
+        'tipo': Movimiento.coleccion,
+        'uid': uid,
+        'cantidad': Coleccion.premio,
+        'ref': coleccion.name,
+        'creadoEn': FieldValue.serverTimestamp(),
+      });
+      tx.set(ref, {
+        'pescaditos': estado.pescaditos + Coleccion.premio,
+        'ultimoMov': movRef.id,
+      }, SetOptions(merge: true));
+      return Coleccion.premio;
+    });
+    if (ganado > 0) {
+      ultimaGanancia.value = Ganancia(
+        ganado,
+        'completaron «${coleccion.nombre}»',
+      );
+    }
+    return ganado;
+  }
+
+  /// Las colecciones que ya cobraron (por sus movimientos).
+  Stream<Set<Coleccion>> coleccionesCobradas(String coupleId) => _movs(coupleId)
+      .where('tipo', isEqualTo: Movimiento.coleccion)
+      .snapshots()
+      .map(
+        (q) => {
+          for (final d in q.docs)
+            ?Coleccion.deNombre(d.data()['ref'] as String?),
+        },
+      );
+
   /// Le pone nombre a un gatito bebé adoptado.
   Future<void> nombrarBebe(String coupleId, Cosa bebe, String nombre) =>
       _estado(coupleId).set({
@@ -1052,7 +1125,10 @@ class PescaditosService {
       } else if (cosa.lugar case final l?) {
         cambios['puestos.${l.name}'] = cosa.id;
       }
-      if (cosa.parte case final p? when regalo.gatito != null) {
+      if (cosa.parte case final p? when regalo.gatito != null && cosa.deDos) {
+        cambios['ropa.naranja.${p.name}'] = cosa.id;
+        cambios['ropa.blanco.${p.name}'] = cosa.id;
+      } else if (cosa.parte case final p? when regalo.gatito != null) {
         cambios['ropa.${regalo.gatito}.${p.name}'] = cosa.id;
         cambios['ropaDueno.${cosa.id}'] = regalo.gatito!;
       }
@@ -1156,7 +1232,7 @@ class PescaditosService {
       final cambios = <String, Object?>{
         'ropa.$gatito.${parte.name}': cosa?.id ?? '',
       };
-      if (cosa != null && estado.duenoDe(cosa) == null) {
+      if (cosa != null && !cosa.deDos && estado.duenoDe(cosa) == null) {
         cambios['ropaDueno.${cosa.id}'] = gatito;
       }
       tx.update(ref, cambios);

@@ -6,7 +6,8 @@ void main() {
   test('hay accesorios nuevos para grandes y para bebés', () {
     final grandes = Catalogo.ropa.where((c) => c.parte != Parte.cuerpo);
     expect(grandes.map((c) => c.id), containsAll(['lentes_corazon', 'tiara']));
-    expect(Catalogo.ropaBebe, hasLength(8));
+    // 8 accesorios y 8 de ropita (contando los de Navidad).
+    expect(Catalogo.ropaBebe, hasLength(16));
     expect(Catalogo.ropa.any((c) => c.paraBebe), isFalse);
   });
 

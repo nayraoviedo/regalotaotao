@@ -30,6 +30,7 @@ enum NotifyKind {
   saludo,
   olla,
   antojo,
+  mascota,
   capitulo,
   ruleta,
   plan,

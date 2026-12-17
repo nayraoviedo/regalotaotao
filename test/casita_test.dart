@@ -72,7 +72,7 @@ void main() {
           expect(Catalogo.porId(id)!.gratis, isTrue);
         }
       }
-      expect(Catalogo.cosas.where((c) => c.gratis).length, 12);
+      expect(Catalogo.cosas.where((c) => c.gratis).length, 13);
     });
   });
 
