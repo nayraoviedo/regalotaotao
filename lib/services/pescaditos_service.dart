@@ -532,7 +532,11 @@ class PescaditosService {
         else ...{
           if (cosa.lugar case final l? when !cosa.semilla)
             'puestos.${l.name}': cosa.id,
-          if (cosa.parte case final p? when gatito != null) ...{
+          // Un conjunto de pareja se lo ponen los dos, y no tiene dueño.
+          if (cosa.parte case final p? when gatito != null && cosa.deDos) ...{
+            'ropa.naranja.${p.name}': cosa.id,
+            'ropa.blanco.${p.name}': cosa.id,
+          } else if (cosa.parte case final p? when gatito != null) ...{
             'ropa.$gatito.${p.name}': cosa.id,
             'ropaDueno.${cosa.id}': gatito,
           },
@@ -1161,7 +1165,10 @@ class PescaditosService {
       } else if (cosa.lugar case final l?) {
         cambios['puestos.${l.name}'] = cosa.id;
       }
-      if (cosa.parte case final p? when regalo.gatito != null) {
+      if (cosa.parte case final p? when regalo.gatito != null && cosa.deDos) {
+        cambios['ropa.naranja.${p.name}'] = cosa.id;
+        cambios['ropa.blanco.${p.name}'] = cosa.id;
+      } else if (cosa.parte case final p? when regalo.gatito != null) {
         cambios['ropa.${regalo.gatito}.${p.name}'] = cosa.id;
         cambios['ropaDueno.${cosa.id}'] = regalo.gatito!;
       }
@@ -1265,7 +1272,7 @@ class PescaditosService {
       final cambios = <String, Object?>{
         'ropa.$gatito.${parte.name}': cosa?.id ?? '',
       };
-      if (cosa != null && estado.duenoDe(cosa) == null) {
+      if (cosa != null && !cosa.deDos && estado.duenoDe(cosa) == null) {
         cambios['ropaDueno.${cosa.id}'] = gatito;
       }
       tx.update(ref, cambios);

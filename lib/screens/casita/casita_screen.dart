@@ -1253,7 +1253,13 @@ class _CasitaViewState extends State<CasitaView> {
                       ),
                     ),
                 ],
-                if (cosa.esRopa &&
+                if (cosa.deDos) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Es un conjunto de pareja: se lo ponen los dos gatitos.',
+                    style: TextStyle(color: AppTheme.gris, fontSize: 13),
+                  ),
+                ] else if (cosa.esRopa &&
                     (modo != _ModoCompra.regalo || cosa.paraBebe)) ...[
                   const SizedBox(height: 12),
                   const Text('¿Quién lo estrena?'),
@@ -1272,6 +1278,7 @@ class _CasitaViewState extends State<CasitaView> {
                 ],
                 if (cosa.esRopa &&
                     !cosa.paraBebe &&
+                    !cosa.deDos &&
                     modo == _ModoCompra.regalo) ...[
                   const SizedBox(height: 12),
                   Text(

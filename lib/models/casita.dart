@@ -1860,6 +1860,7 @@ class Cosa {
     this.deEpoca = false,
     this.especial,
     this.semilla = false,
+    this.deDos = false,
   }) : assert(
          (lugar != null ? 1 : 0) +
                  (parte != null ? 1 : 0) +
@@ -1899,6 +1900,10 @@ class Cosa {
   /// Semillas: se siembran y crecen en unos días (ver
   /// [EstadoCasita.etapa]).
   final bool semilla;
+
+  /// Conjunto de pareja: se compra una vez y se lo ponen los dos gatitos
+  /// (no tiene dueño).
+  final bool deDos;
 
   /// ¿Se puede comprar [hoy]? (lo de temporada, solo en su fecha).
   bool aLaVenta(DateTime hoy, {DateTime? inicioPareja}) =>
@@ -2213,6 +2218,54 @@ class Catalogo {
     Cosa('tipi', 'Carpita tipi', 90, lugar: Lugar.pelotero),
     Cosa('ratoncitos', 'Ratoncitos de juguete', 25, lugar: Lugar.juguetes),
     Cosa('cubos', 'Cubitos de colores', 25, lugar: Lugar.juguetes),
+
+    // ---- Más cosas para la casa (17-12-2026) ----
+    Cosa('estufa_amarilla', 'Cocina amarilla', 110, lugar: Lugar.estufa),
+    Cosa('pared_cocina_azul', 'Azulejos azules', 70, lugar: Lugar.paredCocina),
+    Cosa('mesa_celeste', 'Mesa con mantel celeste', 90, lugar: Lugar.mesa),
+    Cosa('repisa_teteras', 'Repisa con teteras', 50, lugar: Lugar.repisa),
+    Cosa(
+      'comedero_pescadito',
+      'Platito de pescadito',
+      35,
+      lugar: Lugar.comedero,
+    ),
+    Cosa('lampara_estrella', 'Lámpara de estrella', 80, lugar: Lugar.lampara),
+    Cosa(
+      'cuadro_gatito_luna',
+      'Cuadro del gatito y la luna',
+      70,
+      lugar: Lugar.cuadro,
+    ),
+    Cosa('planta_limonero', 'Limonero en maceta', 70, lugar: Lugar.planta),
+    Cosa(
+      'alfombra_estrella_cama',
+      'Alfombra de estrella',
+      60,
+      lugar: Lugar.alfombraCama,
+    ),
+    Cosa('velador_libros', 'Velador con libros', 50, lugar: Lugar.velador),
+    Cosa(
+      'lavamanos_estrella',
+      'Espejo de estrella',
+      80,
+      lugar: Lugar.lavamanos,
+    ),
+    Cosa(
+      'repisa_bano_patitos',
+      'Repisa con patitos',
+      40,
+      lugar: Lugar.repisaBano,
+    ),
+    Cosa('arenero_menta', 'Arenero menta', 40, lugar: Lugar.arenero),
+    Cosa('frasco_luciernagas', 'Frasco de luciérnagas', 60, lugar: Lugar.farol),
+    Cosa(
+      'colgante_nubes',
+      'Móvil de nubes y estrellas',
+      50,
+      lugar: Lugar.colgante,
+    ),
+    Cosa('juguetes_tren', 'Trencito de madera', 40, lugar: Lugar.juguetes),
 
     // Huerto
     Cosa(
@@ -3196,6 +3249,105 @@ class Catalogo {
     Cosa('mini_flor', 'Florcita para bebé', 30, parte: Parte.cabeza),
     Cosa('mini_cascabel', 'Cascabel para bebé', 35, parte: Parte.cuello),
     Cosa('mini_bufanda', 'Bufandita para bebé', 40, parte: Parte.cuello),
+
+    // ---- Ropa para los bebés ----
+    Cosa('mini_enterito_osito', 'Enterito de osito', 45, parte: Parte.cuerpo),
+    Cosa(
+      'mini_pijamita_estrellas',
+      'Pijamita de estrellas',
+      40,
+      parte: Parte.cuerpo,
+    ),
+    Cosa(
+      'mini_enterito_pollito',
+      'Enterito de pollito',
+      45,
+      parte: Parte.cuerpo,
+    ),
+    Cosa('mini_overolcito', 'Overolcito', 40, parte: Parte.cuerpo),
+    Cosa('mini_suetercito', 'Suetercito tejido', 40, parte: Parte.cuerpo),
+    Cosa('mini_enterito_rayas', 'Enterito a rayas', 35, parte: Parte.cuerpo),
+    Cosa(
+      'mini_enterito_reno',
+      'Enterito de renito',
+      45,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.navidad,
+    ),
+    Cosa(
+      'mini_gorro_santa',
+      'Gorrito de Santa para bebé',
+      35,
+      parte: Parte.cabeza,
+      fiesta: Festividad.navidad,
+    ),
+
+    // ---- Ropa de fiestas: solo se compra en su fecha ----
+    Cosa(
+      'pijama_reno',
+      'Pijama de renito',
+      90,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.navidad,
+    ),
+    Cosa(
+      'bufanda_navidad',
+      'Bufanda navideña',
+      50,
+      parte: Parte.cuello,
+      fiesta: Festividad.navidad,
+    ),
+    Cosa(
+      'chaqueta_roja',
+      'Chaqueta roja de Año Nuevo',
+      100,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.anioNuevoChino,
+    ),
+    Cosa(
+      'sueter_cupido',
+      'Suéter de Cupido',
+      90,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.sanValentin,
+    ),
+    Cosa(
+      'disfraz_calabaza',
+      'Disfraz de calabaza',
+      100,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.halloween,
+    ),
+
+    // ---- Conjuntos de pareja: se los ponen los dos gatitos ----
+    Cosa(
+      'sueter_medio_corazon',
+      'Suéteres de medio corazón',
+      150,
+      parte: Parte.cuerpo,
+      deDos: true,
+    ),
+    Cosa(
+      'pijamas_pareja',
+      'Pijamas iguales a cuadros',
+      140,
+      parte: Parte.cuerpo,
+      deDos: true,
+    ),
+    Cosa(
+      'gorros_pareja',
+      'Gorritos de lana iguales',
+      80,
+      parte: Parte.cabeza,
+      deDos: true,
+    ),
+    Cosa(
+      'bufandas_pareja',
+      'Bufandas iguales',
+      70,
+      parte: Parte.cuello,
+      deDos: true,
+    ),
   ];
 
   static Cosa? porId(String? id) {
@@ -3723,7 +3875,7 @@ class EstadoCasita {
       : (tiene(c) ? 1 : 0);
 
   /// Gatito dueño de [c], si la prenda es nueva.
-  String? duenoDe(Cosa c) => ropaDueno[c.id];
+  String? duenoDe(Cosa c) => c.deDos ? null : ropaDueno[c.id];
 
   bool tiene(Cosa c) {
     if (c.gratis) return true;
@@ -3756,7 +3908,7 @@ class EstadoCasita {
     final cosa = Catalogo.porId(ropa[gatito]?[parte.name]);
     if (cosa == null || !cosa.esRopa || !tiene(cosa)) return null;
     if (cosa.paraBebe != gatito.startsWith('bebe_')) return null;
-    final dueno = ropaDueno[cosa.id];
+    final dueno = cosa.deDos ? null : ropaDueno[cosa.id];
     return dueno == null || dueno == gatito ? cosa : null;
   }
 
@@ -3771,9 +3923,15 @@ class EstadoCasita {
   List<String> quienesPuedenUsar(Cosa c) =>
       c.paraBebe ? [for (final b in bebes) b.id] : const ['naranja', 'blanco'];
 
-  /// Lo que lleva puesto el gatito bebé [bebe] (de la cabeza al cuello).
+  /// Lo que lleva puesto el gatito bebé [bebe]: la ropita primero y encima
+  /// lo del cuello, la cara y la cabeza.
   List<Cosa> accesoriosDe(Cosa bebe) => [
-    for (final p in const [Parte.cuello, Parte.cara, Parte.cabeza])
+    for (final p in const [
+      Parte.cuerpo,
+      Parte.cuello,
+      Parte.cara,
+      Parte.cabeza,
+    ])
       ?prenda(bebe.id, p),
   ];
 
