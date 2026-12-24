@@ -6,6 +6,10 @@ import '../../widgets/elegir_imagen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_user.dart';
+import '../../models/note.dart';
+import '../../services/notes_service.dart';
+import '../notes/notes_screen.dart';
+import '../notes/tablero/editor.dart';
 import '../../services/foto_pixelada.dart';
 import '../../services/pescaditos_service.dart';
 import '../../services/tema_service.dart';
@@ -14,6 +18,7 @@ import '../../theme.dart';
 import '../together/gatitos.dart';
 import 'cocina_screen.dart';
 import 'paso_cocina.dart';
+import 'vida_casita.dart';
 import 'album_screen.dart';
 import 'carino.dart';
 import 'cuarto.dart';
@@ -115,6 +120,43 @@ class CasitaScreen extends StatelessWidget {
           onHornearPan: () => servicio.hornearPan(coupleId, me.uid),
           onRegar: () =>
               servicio.regarMaceta(coupleId, me.uid, [me.uid, ?partner?.uid]),
+          notasRefri: NotesService.instance.watchShared(coupleId),
+          onVerNotas: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => NotesScreen(
+                me: me,
+                coupleId: coupleId,
+                partnerUid: partner?.uid ?? '',
+              ),
+            ),
+          ),
+          onEscribirNota: () async {
+            final nota = await Navigator.of(context).push<Note>(
+              MaterialPageRoute(
+                builder: (_) => EditorDeNota(
+                  coupleId: coupleId,
+                  compartida: true,
+                  tienePareja: partner != null,
+                ),
+              ),
+            );
+            if (nota == null) return;
+            await NotesService.instance.addShared(
+              coupleId,
+              me.uid,
+              nota.contenido(),
+            );
+          },
+          onDarDeComer: (m) => servicio.darDeComer(coupleId, me.uid, m),
+          onRepisa: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => RepisaScreen(
+                coupleId: coupleId,
+                uid: me.uid,
+                inicioPareja: inicioPareja,
+              ),
+            ),
+          ),
           onAlbum: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => AlbumScreen(
@@ -172,6 +214,11 @@ class CasitaView extends StatefulWidget {
     this.onHornearPan,
     this.onRegar,
     this.onAlbum,
+    this.notasRefri,
+    this.onVerNotas,
+    this.onEscribirNota,
+    this.onDarDeComer,
+    this.onRepisa,
     this.onCocinar,
     this.onPonerEnOlla,
     this.onPicar,
@@ -257,6 +304,18 @@ class CasitaView extends StatefulWidget {
   /// Regar la maceta (una vez por semana cada uno).
   final Future<Maceta?> Function()? onRegar;
 
+  /// Las notas de los dos (de la sección Notas), que se ven en el refri de
+  /// la cocina; abrir el tablero y escribir otra.
+  final Stream<List<Note>>? notasRefri;
+  final VoidCallback? onVerNotas;
+  final Future<void> Function()? onEscribirNota;
+
+  /// Darles de comer a los pececitos o al pajarito (una vez al día).
+  final Future<Comidita?> Function(Mascota m)? onDarDeComer;
+
+  /// Abre la repisa de premios y colecciones.
+  final VoidCallback? onRepisa;
+
   /// Abrir el álbum de fotos de la pared.
   final VoidCallback? onAlbum;
 
@@ -295,6 +354,20 @@ class _CasitaViewState extends State<CasitaView> {
       _categoriasDe(widget.cuartoInicial ?? Cuarto.sala).first;
 
   DateTime get _hoy => widget.hoy ?? DateTime.now();
+
+  /// Las notas del refri: el stream se escucha una sola vez (la tarjeta de
+  /// la cocina y la hoja del refri leen de aquí).
+  final _notasRefri = ValueNotifier<List<Note>>(const []);
+  StreamSubscription<List<Note>>? _subNotas;
+
+  @override
+  void initState() {
+    super.initState();
+    _subNotas = widget.notasRefri?.listen(
+      (n) => _notasRefri.value = n,
+      onError: (_) {},
+    );
+  }
 
   List<Festividad> get _fiestas =>
       Festividad.activas(_hoy, inicioPareja: widget.inicioPareja);
@@ -428,6 +501,13 @@ class _CasitaViewState extends State<CasitaView> {
             Lugar.tomatera,
             Lugar.bancal,
             Lugar.surco,
+          ],
+          Cuarto.terraza => const [
+            Lugar.telescopio,
+            Lugar.cojines,
+            Lugar.lucesTerraza,
+            Lugar.plantasTerraza,
+            Lugar.pisoTerraza,
           ],
           _ => const [
             Lugar.arbol,
@@ -567,11 +647,63 @@ class _CasitaViewState extends State<CasitaView> {
   int _vecesCarino = 0;
   Timer? _finDelCarino;
 
-  void _hacerCarino() {
+  /// Lo que sube encima del cuarto (corazones, burbujas, notitas…).
+  ({String texto, IconData icono, Color color})? _efecto;
+  Timer? _finDelEfecto;
+
+  void _mostrarEfecto(String texto, IconData icono, Color color) {
     setState(() {
-      _carino = true;
+      _efecto = (texto: texto, icono: icono, color: color);
       _vecesCarino++;
     });
+    _finDelEfecto?.cancel();
+    _finDelEfecto = Timer(Corazoncitos.dura, () {
+      if (mounted) setState(() => _efecto = null);
+    });
+  }
+
+  /// Cuántas veces jugaron (para turnarse los juguetes).
+  int _vecesJuego = 0;
+
+  void _jugar(List<Cosa> juguetes) {
+    final c = juguetes[_vecesJuego % juguetes.length];
+    _vecesJuego++;
+    _mostrarEfecto('¡A jugar!', Icons.star_rounded, AppTheme.amarillo);
+    _aviso(juguetesQueSeUsan[c.id]!);
+  }
+
+  Future<void> _alimentar(Mascota m) async {
+    setState(() => _ocupado = true);
+    try {
+      final antes = _estado.comidita(m).nivel;
+      final nueva = await widget.onDarDeComer!(m);
+      if (nueva == null) {
+        _aviso('Hoy ya comió. ¡Mañana otra vez!');
+      } else {
+        final pajarito = m == Mascota.pajarito;
+        _mostrarEfecto(
+          pajarito ? '♪ pío, pío ♪' : 'blub, blub…',
+          pajarito ? Icons.music_note_rounded : Icons.water_drop,
+          pajarito ? AppTheme.amarillo : const Color(0xFF7FB8E6),
+        );
+        _aviso(
+          nueva.nivel > antes
+              ? '¡Creció! Ahora es ${m.niveles[nueva.nivel].toLowerCase()}.'
+              : pajarito
+              ? 'Le diste de comer al pajarito. ¡Canta feliz!'
+              : 'Les diste de comer a los pececitos. ¡Nadan felices!',
+        );
+      }
+    } catch (_) {
+      _aviso('No se pudo dar de comer. Prueba otra vez.');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  void _hacerCarino() {
+    _mostrarEfecto('prrr… prrr…', Icons.favorite, const Color(0xFFE5675F));
+    setState(() => _carino = true);
     _aviso(frasesCarino[(_vecesCarino - 1) % frasesCarino.length]);
     _finDelCarino?.cancel();
     _finDelCarino = Timer(Corazoncitos.dura, () {
@@ -612,6 +744,9 @@ class _CasitaViewState extends State<CasitaView> {
     _finDelBano?.cancel();
     _finDeComer?.cancel();
     _finDelCarino?.cancel();
+    _finDelEfecto?.cancel();
+    _subNotas?.cancel();
+    _notasRefri.dispose();
     super.dispose();
   }
 
@@ -939,7 +1074,50 @@ class _CasitaViewState extends State<CasitaView> {
       : (widget.partner?.name ?? 'Tu pareja');
 
   /// Al tocar el cuarto: un lugar, o los gatitos (`null`) para la ropa.
-  void _elegir(Lugar? lugar) => _elegirCat(lugar?.name ?? _catRopa);
+  void _elegir(Lugar? lugar) {
+    // Tocar el refri muestra las notas de los dos pegadas en él.
+    if (lugar == Lugar.refri &&
+        widget.notasRefri != null &&
+        widget.onVerNotas != null) {
+      _abrirRefri();
+      return;
+    }
+    _elegirCat(lugar?.name ?? _catRopa);
+  }
+
+  Future<void> _abrirRefri() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: ValueListenableBuilder<List<Note>>(
+          valueListenable: _notasRefri,
+          builder: (context, notas, _) => RefriCard(
+            notas: notas,
+            yo: widget.me.uid,
+            nombreDe: _nombreDe,
+            enTarjeta: false,
+            onVerTodas: () {
+              Navigator.pop(sheet);
+              widget.onVerNotas!();
+            },
+            onEscribir: widget.onEscribirNota == null
+                ? null
+                : () {
+                    Navigator.pop(sheet);
+                    widget.onEscribirNota!();
+                  },
+            onCambiarRefri: () {
+              Navigator.pop(sheet);
+              _elegirCat(Lugar.refri.name);
+            },
+          ),
+        ),
+      ),
+    ),
+  );
 
   void _elegirCat(String categoria) {
     setState(() => _categoria = categoria);
@@ -1166,7 +1344,13 @@ class _CasitaViewState extends State<CasitaView> {
                       ),
                     ),
                 ],
-                if (cosa.esRopa &&
+                if (cosa.deDos) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Es un conjunto de pareja: se lo ponen los dos gatitos.',
+                    style: TextStyle(color: AppTheme.gris, fontSize: 13),
+                  ),
+                ] else if (cosa.esRopa &&
                     (modo != _ModoCompra.regalo || cosa.paraBebe)) ...[
                   const SizedBox(height: 12),
                   const Text('¿Quién lo estrena?'),
@@ -1185,6 +1369,7 @@ class _CasitaViewState extends State<CasitaView> {
                 ],
                 if (cosa.esRopa &&
                     !cosa.paraBebe &&
+                    !cosa.deDos &&
                     modo == _ModoCompra.regalo) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -1796,9 +1981,14 @@ class _CasitaViewState extends State<CasitaView> {
                           platoComiendo: _platoComiendo,
                           onBebe: _tocarBebe,
                         ),
-                        if (_carino)
+                        if (_efecto case final ef?)
                           Positioned.fill(
-                            child: Corazoncitos(key: ValueKey(_vecesCarino)),
+                            child: Corazoncitos(
+                              key: ValueKey(_vecesCarino),
+                              texto: ef.texto,
+                              icono: ef.icono,
+                              color: ef.color,
+                            ),
                           ),
                       ],
                     )
@@ -1912,6 +2102,34 @@ class _CasitaViewState extends State<CasitaView> {
               ),
             ),
           ],
+          if (_estado.abierto(_cuarto))
+            if (juguetesEn(_estado, _cuarto) case final js
+                when js.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Center(
+                child: FilledButton.tonalIcon(
+                  key: const Key('jugar-juguetes'),
+                  onPressed: () => _jugar(js),
+                  icon: const Doodle(Icons.star_rounded),
+                  label: Text(
+                    js.length == 1
+                        ? 'Jugar con ${js.first.nombre.toLowerCase()}'
+                        : 'Jugar con los juguetes',
+                  ),
+                ),
+              ),
+            ],
+          if (_cuarto == Cuarto.sala && widget.onRepisa != null) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: FilledButton.tonalIcon(
+                key: const Key('abrir-repisa'),
+                onPressed: widget.onRepisa,
+                icon: const Doodle(Icons.emoji_events_outlined),
+                label: const Text('Premios y colecciones'),
+              ),
+            ),
+          ],
           if (_cuarto == Cuarto.sala && widget.onAlbum != null) ...[
             const SizedBox(height: 8),
             Center(
@@ -1920,6 +2138,38 @@ class _CasitaViewState extends State<CasitaView> {
                 onPressed: widget.onAlbum,
                 icon: const Doodle(Icons.photo_library_outlined),
                 label: const Text('Nuestro álbum de fotos'),
+              ),
+            ),
+          ],
+          if (widget.onDarDeComer != null && _estado.abierto(_cuarto))
+            for (final m in Mascota.values)
+              if (m.lugar.cuarto == _cuarto)
+                if (_estado.puesto(m.lugar) case final cosa?) ...[
+                  const SizedBox(height: 16),
+                  MascotaCard(
+                    mascota: m,
+                    cosa: cosa,
+                    comidita: _estado.comidita(m),
+                    hoy: _hoy,
+                    yo: widget.me.uid,
+                    nombreDe: _nombreDe,
+                    ocupado: _ocupado,
+                    onDarDeComer: () => _alimentar(m),
+                  ),
+                ],
+          if (_cuarto == Cuarto.cocina &&
+              _estado.abierto(Cuarto.cocina) &&
+              widget.notasRefri != null &&
+              widget.onVerNotas != null) ...[
+            const SizedBox(height: 16),
+            ValueListenableBuilder<List<Note>>(
+              valueListenable: _notasRefri,
+              builder: (context, notas, _) => RefriCard(
+                notas: notas,
+                yo: widget.me.uid,
+                nombreDe: _nombreDe,
+                onVerTodas: widget.onVerNotas!,
+                onEscribir: widget.onEscribirNota,
               ),
             ),
           ],

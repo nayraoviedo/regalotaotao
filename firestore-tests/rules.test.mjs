@@ -495,6 +495,25 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
     });
     await ok('B pide otro antojo y lo quita', setDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo:{...antojo,id:'x_2',de:'B'}},{merge:true}).then(()=>updateDoc(doc(db('B'),'couples/c1/casita/estado'),{antojo:deleteField()})));
   }
+  {
+    // Comida de la pecera y colecciones.
+    const est = doc(db('A'),'couples/c1/casita/estado');
+    const comida = {pajarito:{dia:'2026-12-17',dias:1,racha:1,por:'A'},ultima:{que:'pajarito',por:'A',dia:'2026-12-17'}};
+    await ok('A le da de comer al pajarito', setDoc(est,{mascotas:comida},{merge:true}));
+    await no('no se le da de comer a nombre de otro', setDoc(doc(db('B'),'couples/c1/casita/estado'),{mascotas:{...comida,ultima:{que:'pecera',por:'A',dia:'2026-12-18'}}},{merge:true}));
+    const hay = (await getDoc(est)).data().pescaditos;
+    await env.withSecurityRulesDisabled(async (c) => {
+      await updateDoc(doc(c.firestore(),'couples/c1/casita/estado'),{tenemos:arrayUnion('piano','bateria')});
+    });
+    await no('la colección se cobra completa', ganar('A','coleccion_banda',{tipo:'coleccion',cantidad:40,ref:'banda'},hay+40));
+    await env.withSecurityRulesDisabled(async (c) => {
+      await updateDoc(doc(c.firestore(),'couples/c1/casita/estado'),{tenemos:arrayUnion('arpa')});
+    });
+    await no('la colección da 40', ganar('A','coleccion_banda',{tipo:'coleccion',cantidad:400,ref:'banda'},hay+400));
+    await no('no hay colecciones inventadas', ganar('A','coleccion_oro',{tipo:'coleccion',cantidad:40,ref:'oro'},hay+40));
+    await ok('A cobra la banda completa', ganar('A','coleccion_banda',{tipo:'coleccion',cantidad:40,ref:'banda'},hay+40));
+    await no('una colección no se cobra dos veces', ganar('B','coleccion_banda',{tipo:'coleccion',cantidad:40,ref:'banda'},hay+80));
+  }
   await no('la semana del repartidor es un texto', setDoc(doc(db('A'),'couples/c1/casita/estado'),{reparto:20261123},{merge:true}));
   await no('C no recibe la caja de otra pareja', setDoc(doc(db('C'),'couples/c1/casita/estado'),{reparto:'2026-11-23'},{merge:true}));
   await no('C no cocina en su casita', setDoc(doc(db('C'),'couples/c1/casita/estado'),{cocinado:{receta:'ensalada',en:1}},{merge:true}));

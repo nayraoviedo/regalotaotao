@@ -66,23 +66,22 @@ abstract final class OfertaDelDia {
   /// si ya la tienen, se abrió un cuarto que no tienen o no se vende hoy,
   /// pasa a la siguiente. Null si no queda nada que ofrecer.
   static Cosa? de(String dia, EstadoCasita estado, {DateTime? hoy}) {
-    final lista = candidatas;
+    final cuando = hoy ?? DateTime.now();
+    // Solo lo que de verdad se puede comprar hoy (y es igual en los dos
+    // celulares, porque el estado de la casita es el mismo).
+    final lista = [
+      for (final c in candidatas)
+        if ((c.esComida || c.semilla || !estado.tiene(c)) &&
+            (c.lugar == null || estado.abierto(c.lugar!.cuarto)) &&
+            c.aLaVenta(cuando))
+          c,
+    ];
     if (lista.isEmpty) return null;
     var semilla = 11;
     for (final c in dia.codeUnits) {
       semilla = (semilla * 31 + c) & 0x7fffffff;
     }
     semilla = (semilla * 1103515245 + 12345) & 0x7fffffff;
-    final inicio = (semilla >> 4) % lista.length;
-    final cuando = hoy ?? DateTime.now();
-    for (var k = 0; k < lista.length; k++) {
-      final c = lista[(inicio + k) % lista.length];
-      final repetible = c.esComida || c.semilla;
-      if (!repetible && estado.tiene(c)) continue;
-      if (c.lugar case final l? when !estado.abierto(l.cuarto)) continue;
-      if (!c.aLaVenta(cuando)) continue;
-      return c;
-    }
-    return null;
+    return lista[(semilla >> 4) % lista.length];
   }
 }

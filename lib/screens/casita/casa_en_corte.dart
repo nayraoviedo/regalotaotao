@@ -46,11 +46,16 @@ class CasaEnCorte extends StatefulWidget {
     Cuarto.cocina: Rect.fromLTWH(252, 246, 76, 86),
     Cuarto.jardin: Rect.fromLTWH(86, 246, 76, 86),
     Cuarto.huerto: Rect.fromLTWH(4, 246, 76, 86),
+    // Arriba de la pérgola (solo se ve cuando ya la abrieron).
+    Cuarto.terraza: Rect.fromLTWH(86, 146, 76, 86),
   };
 
   /// Qué cuarto hay en un punto del dibujo.
-  static Cuarto? queCuarto(double x, double y) {
+  static Cuarto? queCuarto(double x, double y, [EstadoCasita? estado]) {
     for (final e in huecos.entries) {
+      if (e.key == Cuarto.terraza && !(estado?.abierto(e.key) ?? false)) {
+        continue;
+      }
       if (e.value.contains(Offset(x, y))) return e.key;
     }
     return null;
@@ -98,6 +103,7 @@ class _CasaEnCorteState extends State<CasaEnCorte> {
               final cuarto = CasaEnCorte.queCuarto(
                 d.localPosition.dx / s,
                 d.localPosition.dy / s,
+                estado,
               );
               if (cuarto != null) widget.onCuarto(cuarto);
             },
@@ -116,21 +122,23 @@ class _CasaEnCorteState extends State<CasaEnCorte> {
                   ),
                   for (final MapEntry(key: cuarto, value: r)
                       in CasaEnCorte.huecos.entries)
-                    Positioned(
-                      left: r.left * s,
-                      top: r.top * s,
-                      width: r.width * s,
-                      height: r.height * s,
-                      child: _CuartoEnLaCasa(
-                        estado: estado,
-                        cuarto: cuarto,
-                        escala: s,
-                        momento: momento,
-                        tick: tick,
-                        ahora: ahora,
-                        conGatitos: estado.hayGatitos(cuarto, ahora),
+                    if (cuarto != Cuarto.terraza ||
+                        estado.abierto(Cuarto.terraza))
+                      Positioned(
+                        left: r.left * s,
+                        top: r.top * s,
+                        width: r.width * s,
+                        height: r.height * s,
+                        child: _CuartoEnLaCasa(
+                          estado: estado,
+                          cuarto: cuarto,
+                          escala: s,
+                          momento: momento,
+                          tick: tick,
+                          ahora: ahora,
+                          conGatitos: estado.hayGatitos(cuarto, ahora),
+                        ),
                       ),
-                    ),
                   Positioned.fill(
                     child: IgnorePointer(
                       child: Image.asset(

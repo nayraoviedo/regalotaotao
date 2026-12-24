@@ -75,6 +75,8 @@ class Casita {
     'velador_lampara',
     'farol',
     'globo_aerostatico',
+    'guirnalda_terraza',
+    'farolitos_papel',
   };
 
   /// Tamaño de la foto pixelada del cuadro y dónde va (en la sala).
@@ -1613,7 +1615,8 @@ enum Cuarto {
   jardin('Jardín', 300, base: 'cuarto_jardin', marco: 'marco_jardin'),
   bano('Baño', 220, base: 'cuarto_bano'),
   juegos('Cuarto de juegos', 240, base: 'cuarto_juegos'),
-  huerto('Huerto', 260, base: 'cuarto_huerto', marco: 'marco_jardin');
+  huerto('Huerto', 260, base: 'cuarto_huerto', marco: 'marco_jardin'),
+  terraza('Terraza', 280, base: 'cuarto_terraza', marco: 'marco_terraza');
 
   const Cuarto(this.nombre, this.precio, {this.base, this.marco = 'marco'});
 
@@ -1761,7 +1764,21 @@ enum Lugar {
   fondoHuerto('Al fondo', ZonaCasita(24, 16, 34, 42), cuarto: Cuarto.huerto),
   tomatera('Plantas altas', ZonaCasita(2, 30, 21, 60), cuarto: Cuarto.huerto),
   bancal('Bancal', ZonaCasita(59, 66, 20, 30), cuarto: Cuarto.huerto),
-  surco('Surco', ZonaCasita(21, 86, 38, 13), cuarto: Cuarto.huerto);
+  surco('Surco', ZonaCasita(21, 86, 38, 13), cuarto: Cuarto.huerto),
+
+  // Terraza (arriba de la pérgola). El cielo cambia solo con la hora
+  // (cielo_terraza_<hora>.png, ver EstadoCasita.capas).
+  pisoTerraza(
+    'Piso',
+    ZonaCasita(2, 50, 76, 50),
+    cuarto: Cuarto.terraza,
+    inicial: 'piso_terraza_madera',
+    fijo: true,
+  ),
+  lucesTerraza('Luces', ZonaCasita(2, 14, 76, 14), cuarto: Cuarto.terraza),
+  plantasTerraza('Plantas', ZonaCasita(2, 14, 16, 40), cuarto: Cuarto.terraza),
+  telescopio('Telescopio', ZonaCasita(56, 30, 22, 46), cuarto: Cuarto.terraza),
+  cojines('Para sentarse', ZonaCasita(12, 84, 56, 15), cuarto: Cuarto.terraza);
 
   const Lugar(
     this.nombre,
@@ -1843,6 +1860,7 @@ class Cosa {
     this.deEpoca = false,
     this.especial,
     this.semilla = false,
+    this.deDos = false,
   }) : assert(
          (lugar != null ? 1 : 0) +
                  (parte != null ? 1 : 0) +
@@ -1882,6 +1900,10 @@ class Cosa {
   /// Semillas: se siembran y crecen en unos días (ver
   /// [EstadoCasita.etapa]).
   final bool semilla;
+
+  /// Conjunto de pareja: se compra una vez y se lo ponen los dos gatitos
+  /// (no tiene dueño).
+  final bool deDos;
 
   /// ¿Se puede comprar [hoy]? (lo de temporada, solo en su fecha).
   bool aLaVenta(DateTime hoy, {DateTime? inicioPareja}) =>
@@ -2045,6 +2067,7 @@ class Catalogo {
     Cosa('cuarto_bano', 'Baño', 220, cuarto: Cuarto.bano),
     Cosa('cuarto_juegos', 'Cuarto de juegos', 240, cuarto: Cuarto.juegos),
     Cosa('cuarto_huerto', 'Huerto', 260, cuarto: Cuarto.huerto),
+    Cosa('cuarto_terraza', 'Terraza', 280, cuarto: Cuarto.terraza),
 
     // Cocina
     Cosa('repisa_frascos', 'Repisa con frascos', 40, lugar: Lugar.repisa),
@@ -2195,6 +2218,54 @@ class Catalogo {
     Cosa('tipi', 'Carpita tipi', 90, lugar: Lugar.pelotero),
     Cosa('ratoncitos', 'Ratoncitos de juguete', 25, lugar: Lugar.juguetes),
     Cosa('cubos', 'Cubitos de colores', 25, lugar: Lugar.juguetes),
+
+    // ---- Más cosas para la casa (17-12-2026) ----
+    Cosa('estufa_amarilla', 'Cocina amarilla', 110, lugar: Lugar.estufa),
+    Cosa('pared_cocina_azul', 'Azulejos azules', 70, lugar: Lugar.paredCocina),
+    Cosa('mesa_celeste', 'Mesa con mantel celeste', 90, lugar: Lugar.mesa),
+    Cosa('repisa_teteras', 'Repisa con teteras', 50, lugar: Lugar.repisa),
+    Cosa(
+      'comedero_pescadito',
+      'Platito de pescadito',
+      35,
+      lugar: Lugar.comedero,
+    ),
+    Cosa('lampara_estrella', 'Lámpara de estrella', 80, lugar: Lugar.lampara),
+    Cosa(
+      'cuadro_gatito_luna',
+      'Cuadro del gatito y la luna',
+      70,
+      lugar: Lugar.cuadro,
+    ),
+    Cosa('planta_limonero', 'Limonero en maceta', 70, lugar: Lugar.planta),
+    Cosa(
+      'alfombra_estrella_cama',
+      'Alfombra de estrella',
+      60,
+      lugar: Lugar.alfombraCama,
+    ),
+    Cosa('velador_libros', 'Velador con libros', 50, lugar: Lugar.velador),
+    Cosa(
+      'lavamanos_estrella',
+      'Espejo de estrella',
+      80,
+      lugar: Lugar.lavamanos,
+    ),
+    Cosa(
+      'repisa_bano_patitos',
+      'Repisa con patitos',
+      40,
+      lugar: Lugar.repisaBano,
+    ),
+    Cosa('arenero_menta', 'Arenero menta', 40, lugar: Lugar.arenero),
+    Cosa('frasco_luciernagas', 'Frasco de luciérnagas', 60, lugar: Lugar.farol),
+    Cosa(
+      'colgante_nubes',
+      'Móvil de nubes y estrellas',
+      50,
+      lugar: Lugar.colgante,
+    ),
+    Cosa('juguetes_tren', 'Trencito de madera', 40, lugar: Lugar.juguetes),
 
     // Huerto
     Cosa(
@@ -2352,6 +2423,44 @@ class Catalogo {
       40,
       lugar: Lugar.fondoHuerto,
       semilla: true,
+    ),
+
+    // ---- Terraza (generar_terraza.py) ----
+    Cosa('piso_terraza_madera', 'Piso de madera', 0, lugar: Lugar.pisoTerraza),
+    Cosa(
+      'piso_terraza_ladrillo',
+      'Piso de ladrillo',
+      50,
+      lugar: Lugar.pisoTerraza,
+    ),
+    Cosa('telescopio', 'Telescopio', 150, lugar: Lugar.telescopio),
+    Cosa(
+      'telescopio_dorado',
+      'Telescopio dorado',
+      300,
+      lugar: Lugar.telescopio,
+    ),
+    Cosa('cojines_terraza', 'Cojines', 70, lugar: Lugar.cojines),
+    Cosa('puf_estrellas', 'Pufs de estrellas', 90, lugar: Lugar.cojines),
+    Cosa('manta_picnic', 'Mantita de picnic', 60, lugar: Lugar.cojines),
+    Cosa(
+      'guirnalda_terraza',
+      'Guirnalda de luces',
+      60,
+      lugar: Lugar.lucesTerraza,
+    ),
+    Cosa(
+      'farolitos_papel',
+      'Farolitos de papel',
+      70,
+      lugar: Lugar.lucesTerraza,
+    ),
+    Cosa('macetas_terraza', 'Macetitas', 50, lugar: Lugar.plantasTerraza),
+    Cosa(
+      'enredadera_flores',
+      'Enredadera con flores',
+      60,
+      lugar: Lugar.plantasTerraza,
     ),
 
     // ---- Más para la sala ----
@@ -3140,6 +3249,105 @@ class Catalogo {
     Cosa('mini_flor', 'Florcita para bebé', 30, parte: Parte.cabeza),
     Cosa('mini_cascabel', 'Cascabel para bebé', 35, parte: Parte.cuello),
     Cosa('mini_bufanda', 'Bufandita para bebé', 40, parte: Parte.cuello),
+
+    // ---- Ropa para los bebés ----
+    Cosa('mini_enterito_osito', 'Enterito de osito', 45, parte: Parte.cuerpo),
+    Cosa(
+      'mini_pijamita_estrellas',
+      'Pijamita de estrellas',
+      40,
+      parte: Parte.cuerpo,
+    ),
+    Cosa(
+      'mini_enterito_pollito',
+      'Enterito de pollito',
+      45,
+      parte: Parte.cuerpo,
+    ),
+    Cosa('mini_overolcito', 'Overolcito', 40, parte: Parte.cuerpo),
+    Cosa('mini_suetercito', 'Suetercito tejido', 40, parte: Parte.cuerpo),
+    Cosa('mini_enterito_rayas', 'Enterito a rayas', 35, parte: Parte.cuerpo),
+    Cosa(
+      'mini_enterito_reno',
+      'Enterito de renito',
+      45,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.navidad,
+    ),
+    Cosa(
+      'mini_gorro_santa',
+      'Gorrito de Santa para bebé',
+      35,
+      parte: Parte.cabeza,
+      fiesta: Festividad.navidad,
+    ),
+
+    // ---- Ropa de fiestas: solo se compra en su fecha ----
+    Cosa(
+      'pijama_reno',
+      'Pijama de renito',
+      90,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.navidad,
+    ),
+    Cosa(
+      'bufanda_navidad',
+      'Bufanda navideña',
+      50,
+      parte: Parte.cuello,
+      fiesta: Festividad.navidad,
+    ),
+    Cosa(
+      'chaqueta_roja',
+      'Chaqueta roja de Año Nuevo',
+      100,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.anioNuevoChino,
+    ),
+    Cosa(
+      'sueter_cupido',
+      'Suéter de Cupido',
+      90,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.sanValentin,
+    ),
+    Cosa(
+      'disfraz_calabaza',
+      'Disfraz de calabaza',
+      100,
+      parte: Parte.cuerpo,
+      fiesta: Festividad.halloween,
+    ),
+
+    // ---- Conjuntos de pareja: se los ponen los dos gatitos ----
+    Cosa(
+      'sueter_medio_corazon',
+      'Suéteres de medio corazón',
+      150,
+      parte: Parte.cuerpo,
+      deDos: true,
+    ),
+    Cosa(
+      'pijamas_pareja',
+      'Pijamas iguales a cuadros',
+      140,
+      parte: Parte.cuerpo,
+      deDos: true,
+    ),
+    Cosa(
+      'gorros_pareja',
+      'Gorritos de lana iguales',
+      80,
+      parte: Parte.cabeza,
+      deDos: true,
+    ),
+    Cosa(
+      'bufandas_pareja',
+      'Bufandas iguales',
+      70,
+      parte: Parte.cuello,
+      deDos: true,
+    ),
   ];
 
   static Cosa? porId(String? id) {
@@ -3218,9 +3426,20 @@ class EstadoCasita {
     this.maceta = Maceta.nueva,
     this.antojo,
     this.oferta,
+    this.mascotas = const {},
+    this.ultimaComida,
   });
 
   static const vacio = EstadoCasita();
+
+  /// Cuánto le dieron de comer a cada [Mascota].
+  final Map<Mascota, Comidita> mascotas;
+
+  /// A quién le dieron de comer la última vez y quién (para el aviso):
+  /// `(mascota, uid, día)`.
+  final ({Mascota que, String por, String dia})? ultimaComida;
+
+  Comidita comidita(Mascota m) => mascotas[m] ?? Comidita.nada;
 
   /// El pan desde cero: la masa que amasaron y que está creciendo (null si
   /// no hay).
@@ -3598,6 +3817,21 @@ class EstadoCasita {
       maceta: Maceta.fromMap(d['maceta']),
       antojo: Antojo.fromMap(d['antojo']),
       oferta: d['oferta'] as String?,
+      mascotas: {
+        for (final m in Mascota.values)
+          if ((d['mascotas'] as Map?)?[m.name] case final x?)
+            m: Comidita.fromMap(x),
+      },
+      ultimaComida: switch ((d['mascotas'] as Map?)?['ultima']) {
+        {
+          'que': final String q,
+          'por': final String por,
+          'dia': final String dia,
+        }
+            when Mascota.deNombre(q) != null =>
+          (que: Mascota.deNombre(q)!, por: por, dia: dia),
+        _ => null,
+      },
       libro: {
         for (final e in ((d['libro'] as Map?) ?? const {}).entries)
           if (Receta.values.asNameMap()[e.key] case final r?)
@@ -3633,7 +3867,7 @@ class EstadoCasita {
       : (tiene(c) ? 1 : 0);
 
   /// Gatito dueño de [c], si la prenda es nueva.
-  String? duenoDe(Cosa c) => ropaDueno[c.id];
+  String? duenoDe(Cosa c) => c.deDos ? null : ropaDueno[c.id];
 
   bool tiene(Cosa c) {
     if (c.gratis) return true;
@@ -3666,7 +3900,7 @@ class EstadoCasita {
     final cosa = Catalogo.porId(ropa[gatito]?[parte.name]);
     if (cosa == null || !cosa.esRopa || !tiene(cosa)) return null;
     if (cosa.paraBebe != gatito.startsWith('bebe_')) return null;
-    final dueno = ropaDueno[cosa.id];
+    final dueno = cosa.deDos ? null : ropaDueno[cosa.id];
     return dueno == null || dueno == gatito ? cosa : null;
   }
 
@@ -3681,9 +3915,15 @@ class EstadoCasita {
   List<String> quienesPuedenUsar(Cosa c) =>
       c.paraBebe ? [for (final b in bebes) b.id] : const ['naranja', 'blanco'];
 
-  /// Lo que lleva puesto el gatito bebé [bebe] (de la cabeza al cuello).
+  /// Lo que lleva puesto el gatito bebé [bebe]: la ropita primero y encima
+  /// lo del cuello, la cara y la cabeza.
   List<Cosa> accesoriosDe(Cosa bebe) => [
-    for (final p in const [Parte.cuello, Parte.cara, Parte.cabeza])
+    for (final p in const [
+      Parte.cuerpo,
+      Parte.cuello,
+      Parte.cara,
+      Parte.cabeza,
+    ])
       ?prenda(bebe.id, p),
   ];
 
@@ -3739,12 +3979,17 @@ class EstadoCasita {
   bool sePuede(Escena e) => switch (e) {
     Escena.bano => abierto(Cuarto.bano) && puesto(Lugar.tina) != null,
     Escena.siesta => dondeDuermen != null,
+    Escena.estrellas => abierto(Cuarto.jardin) || abierto(Cuarto.terraza),
     _ => abierto(e.cuarto),
   };
 
   /// Dónde pasa [e]: la siesta, donde duermen; lo demás, en su cuarto.
-  Cuarto cuartoDe(Escena e) =>
-      e == Escena.siesta ? dondeDuermen ?? Cuarto.sala : e.cuarto;
+  Cuarto cuartoDe(Escena e) => switch (e) {
+    Escena.siesta => dondeDuermen ?? Cuarto.sala,
+    // Si tienen terraza, ven las estrellas allá arriba.
+    Escena.estrellas when abierto(Cuarto.terraza) => Cuarto.terraza,
+    _ => e.cuarto,
+  };
 
   /// La rutina del día, hora por hora (si se puede; si no, un rato libre).
   static Escena? _rutina(int hora) => switch (hora) {
@@ -3858,10 +4103,21 @@ class EstadoCasita {
     Receta? platoComiendo,
   ]) {
     final bebes = bebesEn(cuarto, ahora);
+    // Lo que se ve por la ventana cambia con la hora.
+    final cielo = ahora != null
+        ? Cielo.de(ahora)
+        : switch (momento) {
+            Momento.dia => Cielo.dia,
+            Momento.tarde => Cielo.atardecer,
+            Momento.noche => Cielo.noche,
+          };
     String dibujo(Cosa c) => switch (etapa(c, ahora)) {
       // Lo sembrado se ve chiquito hasta que crece.
       0 => Casita.asset('brote_${c.lugar!.name}'),
       1 => Casita.asset('planta_${c.lugar!.name}'),
+      _ when c.lugar == Lugar.ventana && cielo != Cielo.dia => Casita.asset(
+        '${c.id}_${cielo.name}',
+      ),
       _ =>
         Casita.animadas.contains(c.id) && tick % 4 >= 2
             ? Casita.asset('${c.id}_2')
@@ -3892,9 +4148,13 @@ class EstadoCasita {
             (aqui == null && (soloBlanco || this.duermen(cuarto, momento))));
     final cama = cuarto == Cuarto.sala ? 'camita' : 'cama';
     return [
+      if (cuarto == Cuarto.terraza)
+        Casita.asset(
+          cielo == Cielo.dia ? 'cielo_terraza' : 'cielo_terraza_${cielo.name}',
+        ),
       for (final l in cuarto.lugares)
         if (l.fijo)
-          if (puesto(l) case final c?) c.asset,
+          if (puesto(l) case final c?) dibujo(c),
       if (cuarto.base case final b?) Casita.asset(b),
       for (final l in cuarto.lugares)
         if (!l.fijo && conMuebles)
@@ -4058,6 +4318,7 @@ class Movimiento {
   static const reparto = 'reparto';
   static const mercado = 'mercado';
   static const antojo = 'antojo';
+  static const coleccion = 'coleccion';
 
   final String id;
   final String tipo;
@@ -4114,6 +4375,10 @@ class Movimiento {
       null => 'compró algo en el mercadito',
     },
     antojo => 'cumplieron un antojo cocinando juntos (bonus)',
+    coleccion => switch (Coleccion.deNombre(ref)) {
+      final c? => 'completaron la colección «${c.nombre}»',
+      null => 'completaron una colección',
+    },
     _ => '',
   };
 }
@@ -4438,4 +4703,307 @@ class Maceta {
     ),
     _ => nueva,
   };
+}
+
+/// A quién se le da de comer: los pececitos de la pecera o el pajarito.
+enum Mascota {
+  pecera(Lugar.pecera, 'los pececitos', '🐠', [
+    'Pececito bebé',
+    'Pececito juguetón',
+    'Pez grandecito',
+    'Pez gigante',
+    'Rey de la pecera',
+  ]),
+  pajarito(Lugar.pajarito, 'el pajarito', '🐦', [
+    'Pajarito tímido',
+    'Pajarito que pía',
+    'Pajarito cantor',
+    'Pajarito tenor',
+    'Estrella del canto',
+  ]);
+
+  const Mascota(this.lugar, this.quienes, this.emoji, this.niveles);
+
+  final Lugar lugar;
+
+  /// "los pececitos", "el pajarito".
+  final String quienes;
+  final String emoji;
+
+  /// Cómo se llama según cuántos días le dieron de comer ([dias]).
+  final List<String> niveles;
+
+  /// Cuántos días de comida hacen falta para cada nivel.
+  static const dias = [0, 3, 7, 15, 30];
+
+  static Mascota? deNombre(String? n) => values.asNameMap()[n];
+}
+
+/// Cuánto le dieron de comer a una [Mascota] (`casita/estado.mascotas`).
+class Comidita {
+  const Comidita({this.dia, this.dias = 0, this.racha = 0, this.por});
+
+  static const nada = Comidita();
+
+  /// El último día que comió ("yyyy-MM-dd", del celular de quien le dio).
+  final String? dia;
+
+  /// Cuántos días comió en total.
+  final int dias;
+
+  /// Cuántos días seguidos.
+  final int racha;
+
+  /// uid de quien le dio de comer la última vez.
+  final String? por;
+
+  static String diaDe(DateTime t) =>
+      '${t.year.toString().padLeft(4, '0')}-'
+      '${t.month.toString().padLeft(2, '0')}-'
+      '${t.day.toString().padLeft(2, '0')}';
+
+  bool comioHoy(DateTime hoy) => dia == diaDe(hoy);
+
+  /// El nivel (0 a 4) según [dias].
+  int get nivel {
+    var n = 0;
+    for (var i = 0; i < Mascota.dias.length; i++) {
+      if (dias >= Mascota.dias[i]) n = i;
+    }
+    return n;
+  }
+
+  /// Cuántos días faltan para el siguiente nivel (null si ya es el último).
+  int? get faltan =>
+      nivel + 1 < Mascota.dias.length ? Mascota.dias[nivel + 1] - dias : null;
+
+  /// Después de que [uid] le da de comer [hoy] (null si ya comió hoy).
+  Comidita? darDeComer(String uid, DateTime hoy) {
+    if (comioHoy(hoy)) return null;
+    final ayer = diaDe(DateTime(hoy.year, hoy.month, hoy.day - 1));
+    return Comidita(
+      dia: diaDe(hoy),
+      dias: dias + 1,
+      racha: dia == ayer ? racha + 1 : 1,
+      por: uid,
+    );
+  }
+
+  Map<String, Object> datos() => {
+    'dia': ?dia,
+    'dias': dias,
+    'racha': racha,
+    'por': ?por,
+  };
+
+  static Comidita fromMap(Object? m) => switch (m) {
+    {'dias': final num d} => Comidita(
+      dia: m['dia'] as String?,
+      dias: d.toInt(),
+      racha: (m['racha'] as num?)?.toInt() ?? 0,
+      por: m['por'] as String?,
+    ),
+    _ => nada,
+  };
+}
+
+/// Un grupo de cosas de la tienda: si las juntan todas, ganan
+/// [premio] pescaditos (una sola vez). Las mismas listas están en
+/// `firestore.rules` (`colecciones()`): si cambian aquí, cambian allá.
+enum Coleccion {
+  pajaritos('Los tres pajaritos', [
+    'pajarito_azul',
+    'pajarito_canario',
+    'pajarito_rosa',
+  ]),
+  peceras('Todas las peceras', [
+    'pecera_pececito',
+    'pecera_pareja',
+    'pecera_koi',
+  ]),
+  banda('La banda de los gatitos', ['piano', 'bateria', 'arpa']),
+  lentes('Colección de lentes', [
+    'lentes',
+    'lentes_sol',
+    'lentes_redondos',
+    'lentes_corazon',
+    'lentes_estrella',
+    'lentes_pasta',
+  ]),
+  bosquecito('Bosquecito', [
+    'arbol_manzano',
+    'arbol_cerezo',
+    'arbol_naranjo',
+    'arbol_limonero',
+    'arbol_durazno',
+  ]),
+  estanques('Todos los estanques', [
+    'estanque_peces',
+    'estanque_fuente',
+    'estanque_koi',
+    'estanque_koi_loto',
+  ]),
+  pijamada('Pijamada', [
+    'pijama_estrellas',
+    'pijama_rayas',
+    'pijama_corazones',
+    'pijama_dino',
+  ]),
+  plantitas('Jardín de interior', [
+    'planta_cactus',
+    'planta_monstera',
+    'planta_suculentas',
+    'planta_helecho',
+    'planta_bonsai',
+    'planta_girasol',
+  ]),
+  juguetes('Caja de juguetes', [
+    'ratoncitos',
+    'cubos',
+    'patito_hule',
+    'balde_juguetes',
+    'movil_estrellas',
+  ]),
+  estrellas('Noche de estrellas', [
+    'telescopio',
+    'puf_estrellas',
+    'farolitos_papel',
+    'cuarto_terraza',
+  ]);
+
+  const Coleccion(this.nombre, this.cosas);
+
+  final String nombre;
+  final List<String> cosas;
+
+  /// Los pescaditos al completarla.
+  static const premio = 40;
+
+  /// El movimiento con que cobran el premio (uno por colección).
+  String get movId => 'coleccion_$name';
+
+  int cuantasTienen(Set<String> tenemos) =>
+      cosas.where(tenemos.contains).length;
+
+  bool completa(Set<String> tenemos) => tenemos.containsAll(cosas);
+
+  static Coleccion? deNombre(String? n) => values.asNameMap()[n];
+}
+
+/// Un premio de la repisa: no se compra, se gana con lo que hacen juntos.
+class Premio {
+  const Premio(this.id, this.nombre, this.como, this.tienen, this.meta);
+
+  final String id;
+  final String nombre;
+
+  /// "Cocinen 50 veces".
+  final String como;
+
+  /// Cuánto llevan y cuánto hace falta.
+  final int tienen;
+  final int meta;
+
+  bool get ganado => tienen >= meta;
+
+  /// Todos los premios, con lo que llevan. [diasJuntos] es null si no
+  /// saben desde cuándo están juntos.
+  static List<Premio> de(EstadoCasita e, {int? diasJuntos}) {
+    final veces = e.libro.values.fold<int>(0, (a, l) => a + l.veces);
+    final cuartos = Cuarto.values.where(e.abierto).length;
+    final comidas = [for (final m in Mascota.values) e.comidita(m).dias]
+        .fold<int>(0, math.max);
+    final completas = Coleccion.values
+        .where((c) => c.completa(e.tenemos))
+        .length;
+    return [
+      Premio(
+        'primera_receta',
+        'Primera receta',
+        'Cocinen juntos una vez',
+        veces,
+        1,
+      ),
+      Premio(
+        'recetas_10',
+        'Chefs en pareja',
+        'Cocinen 10 recetas distintas',
+        e.libro.length,
+        10,
+      ),
+      Premio(
+        'cocina_50',
+        'Medalla de la cocina',
+        'Cocinen 50 veces',
+        veces,
+        50,
+      ),
+      Premio(
+        'cosas_50',
+        'Casita llena',
+        'Tengan 50 cosas en la casita',
+        e.tenemos.length,
+        50,
+      ),
+      Premio(
+        'cosas_150',
+        'Casita de ensueño',
+        'Tengan 150 cosas en la casita',
+        e.tenemos.length,
+        150,
+      ),
+      Premio(
+        'cuartos',
+        'Toda la casa',
+        'Abran todos los cuartos',
+        cuartos,
+        Cuarto.values.length,
+      ),
+      Premio(
+        'bebe',
+        'Familia que crece',
+        'Adopten un gatito bebé',
+        e.bebes.length,
+        1,
+      ),
+      Premio(
+        'maceta',
+        'Mano verde',
+        'Hagan florecer la maceta',
+        e.maceta.etapa,
+        Maceta.conFlor,
+      ),
+      Premio(
+        'mascotas',
+        'Cuidadores',
+        'Denle de comer 30 días a la pecera o '
+            'al pajarito',
+        comidas,
+        30,
+      ),
+      Premio(
+        'coleccion',
+        'Coleccionistas',
+        'Completen una colección',
+        completas,
+        1,
+      ),
+      if (diasJuntos != null) ...[
+        Premio(
+          'dias_100',
+          '100 días juntos',
+          'Lleguen a 100 días juntos',
+          diasJuntos,
+          100,
+        ),
+        Premio(
+          'aniversario',
+          'Un año juntos',
+          'Lleguen a su primer año',
+          diasJuntos,
+          365,
+        ),
+      ],
+    ];
+  }
 }
