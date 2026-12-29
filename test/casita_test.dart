@@ -649,7 +649,33 @@ void main() {
       expect(CasaEnCorte.queCuarto(120, 280), Cuarto.jardin);
       expect(CasaEnCorte.queCuarto(40, 280), Cuarto.huerto);
       expect(CasaEnCorte.queCuarto(250, 100), Cuarto.juegos);
-      expect(CasaEnCorte.queCuarto(250, 30), isNull); // el techo
+      expect(CasaEnCorte.queCuarto(250, 12), isNull); // el techo
+      expect(CasaEnCorte.queCuarto(250, 37), Cuarto.terraza);
+      expect(
+        CasaEnCorte.queCuarto(250, 37, EstadoCasita.vacio),
+        Cuarto.terraza,
+      );
+      expect(
+        CasaEnCorte.queCuarto(
+          250,
+          37,
+          EstadoCasita.fromMap({
+            'tenemos': [Cuarto.terraza.idCompra],
+          }),
+        ),
+        Cuarto.terraza,
+      );
+      expect(CasaEnCorte.queCuarto(120, 190, EstadoCasita.vacio), isNull);
+      expect(
+        CasaEnCorte.queCuarto(
+          120,
+          190,
+          EstadoCasita.fromMap({
+            'tenemos': [Cuarto.terraza.idCompra],
+          }),
+        ),
+        Cuarto.terraza,
+      );
       expect(File(CasaEnCorte.marco).existsSync(), isTrue);
       expect(File(CasaEnCorte.fachada).existsSync(), isTrue);
       final conCama = EstadoCasita.fromMap({
@@ -2019,12 +2045,13 @@ void main() {
       );
       expect(find.text('Los gatitos están en la sala'), findsOneWidget);
       // Los cuartos cerrados tienen candado.
-      expect(find.byIcon(Icons.lock_rounded), findsNWidgets(5));
+      expect(find.byIcon(Icons.lock_rounded), findsNWidgets(6));
       final casa = t.getRect(find.byType(CasaEnCorte));
       final s = casa.width / CasaEnCorte.ancho;
       await t.tapAt(casa.topLeft + Offset(280 * s, 280 * s));
       await t.tapAt(casa.topLeft + Offset(200 * s, 280 * s));
-      expect(tocados, [Cuarto.cocina, Cuarto.sala]);
+      await t.tapAt(casa.topLeft + Offset(250 * s, 37 * s));
+      expect(tocados, [Cuarto.cocina, Cuarto.sala, Cuarto.terraza]);
     });
 
     testWidgets('bañar a los gatitos en la tina', (t) async {
