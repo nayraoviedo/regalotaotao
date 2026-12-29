@@ -50,8 +50,12 @@ class CasaEnCorte extends StatefulWidget {
     Cuarto.terraza: Rect.fromLTWH(86, 146, 76, 86),
   };
 
+  /// Zona de toque de la ventana redonda del techo (la del ático).
+  static const ventanaTerraza = Rect.fromLTWH(234, 22, 32, 32);
+
   /// Qué cuarto hay en un punto del dibujo.
   static Cuarto? queCuarto(double x, double y, [EstadoCasita? estado]) {
+    if (ventanaTerraza.contains(Offset(x, y))) return Cuarto.terraza;
     for (final e in huecos.entries) {
       if (e.key == Cuarto.terraza && !(estado?.abierto(e.key) ?? false)) {
         continue;
@@ -149,6 +153,18 @@ class _CasaEnCorteState extends State<CasaEnCorte> {
                       ),
                     ),
                   ),
+                  if (!estado.abierto(Cuarto.terraza))
+                    Positioned(
+                      left: (250 - 5) * s,
+                      top: (37.5 - 5) * s,
+                      child: IgnorePointer(
+                        child: Icon(
+                          Icons.lock_rounded,
+                          size: 10 * s,
+                          color: AppTheme.azul,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
