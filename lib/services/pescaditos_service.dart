@@ -806,16 +806,26 @@ class PescaditosService {
           .set({'antojo': FieldValue.delete()}, SetOptions(merge: true));
 
   /// Lo que se guarda al cocinar [receta]: se gasta de la despensa, es lo
-  /// que comen y se anota en el libro de recetas.
-  static Map<String, Object?> _alCocinar(EstadoCasita estado, Receta receta) {
+  /// que comen, se guarda una porción para dar después y se anota en el
+  /// libro de recetas.
+  static Map<String, Object?> alCocinar(EstadoCasita estado, Receta receta) {
     final ahora = DateTime.now().millisecondsSinceEpoch;
     final antes = estado.libro[receta];
+    final tenia = estado.guardadosDe(receta);
+    final guardadas = tenia >= EstadoCasita.maxGuardados
+        ? EstadoCasita.maxGuardados
+        : tenia + 1;
     return {
       'despensa': {
         for (final e in receta.ingredientes.entries)
           e.key.name: estado.hay(e.key) - e.value,
       },
       'cocinado': {'receta': receta.name, 'en': ahora},
+      'guardados': {
+        for (final e in estado.guardados.entries)
+          if (e.key != receta && e.value > 0) e.key.name: e.value,
+        receta.name: guardadas,
+      },
       'libro': {
         receta.name: {
           'veces': (antes?.veces ?? 0) + 1,
@@ -826,6 +836,18 @@ class PescaditosService {
     };
   }
 
+  /// Cambios para dar una porción de [receta], o null si ya no queda.
+  static Map<String, Object?>? restarGuardado(
+    EstadoCasita estado,
+    Receta receta,
+  ) {
+    final quedan = estado.guardadosDe(receta);
+    if (quedan <= 0) return null;
+    return {
+      'guardados': {receta.name: quedan - 1},
+    };
+  }
+
   /// Cocinan [receta] con lo de la despensa (cuando no tienen pareja
   /// vinculada). Devuelve false si ya no alcanza.
   Future<bool> cocinar(String coupleId, Receta receta) async {
@@ -833,7 +855,7 @@ class PescaditosService {
     final listo = await Db.instance.runTransaction((tx) async {
       final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
       if (!estado.puedeCocinar(receta)) return false;
-      tx.set(ref, _alCocinar(estado, receta), SetOptions(merge: true));
+      tx.set(ref, alCocinar(estado, receta), SetOptions(merge: true));
       return true;
     });
     if (listo) {
@@ -842,17 +864,15 @@ class PescaditosService {
     return listo;
   }
 
-  /// Les da a los gatitos lo último que cocinaron (una vez por plato).
-  /// Devuelve false si ya no había un plato listo.
-  Future<bool> darPlato(String coupleId) async {
+  /// Les da a los gatitos una porción guardada de [receta]. Devuelve false
+  /// si ya no quedaba ninguna.
+  Future<bool> darPlato(String coupleId, Receta receta) async {
     final ref = _estado(coupleId);
     return Db.instance.runTransaction<bool>((tx) async {
       final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
-      final ahora = DateTime.now();
-      if (estado.platoParaDar(ahora) == null) return false;
-      tx.set(ref, {
-        'cocinado': {'servidoEn': ahora.millisecondsSinceEpoch},
-      }, SetOptions(merge: true));
+      final cambios = restarGuardado(estado, receta);
+      if (cambios == null) return false;
+      tx.set(ref, cambios, SetOptions(merge: true));
       return true;
     });
   }
@@ -912,7 +932,7 @@ class PescaditosService {
         });
       }
       tx.set(ref, {
-        ..._alCocinar(estado, olla.receta),
+        ...alCocinar(estado, olla.receta),
         'cocinando': FieldValue.delete(),
         if (antojo != null) ...{
           'antojo': FieldValue.delete(),
@@ -966,7 +986,7 @@ class PescaditosService {
       final estado = EstadoCasita.fromMap((await tx.get(ref)).data());
       final pan = estado.pan;
       if (pan == null || !pan.listo(DateTime.now())) return null;
-      final cocinar = _alCocinar(estado, receta)..remove('despensa');
+      final cocinar = alCocinar(estado, receta)..remove('despensa');
       tx.set(ref, {
         ...cocinar,
         'pan': FieldValue.delete(),

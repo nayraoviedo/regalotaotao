@@ -1650,7 +1650,7 @@ service cloud.firestore {
                .hasOnly(['pescaditos', 'ultimoMov', 'tenemos', 'comidas', 'semillas', 'puestos',
                          'ropa', 'ropaDueno', 'topes', 'foto', 'fotoJpg', 'regalos', 'meta', 'ahorrado',
                          'aportes', 'propuesta', 'pushSentFor', 'bebes', 'sembrado',
-                         'avisarCosecha', 'despensa', 'cocinado', 'reparto', 'cocinando', 'libro',
+                         'avisarCosecha', 'despensa', 'cocinado', 'guardados', 'reparto', 'cocinando', 'libro',
                          'pan', 'avisarPan', 'maceta', 'antojo', 'oferta',
                          'mascotas'])
           // Cuántas porciones quedan de cada comida ({comida_donas: 2}) y a
@@ -1670,6 +1670,8 @@ service cloud.firestore {
           // con eso ({receta, en}).
           && request.resource.data.get('despensa', {}) is map
           && request.resource.data.get('cocinado', {}) is map
+          // Platos guardados para dar después: {receta: porciones}.
+          && request.resource.data.get('guardados', {}) is map
           // Cocinar juntos: lo que está en la olla esperando que la pareja
           // pique, y el libro de recetas ({receta: {veces, primera, ultima}}).
           && request.resource.data.get('cocinando', {}) is map

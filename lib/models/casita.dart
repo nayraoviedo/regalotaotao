@@ -3418,7 +3418,7 @@ class EstadoCasita {
     this.despensa = const {},
     this.cocinado,
     this.cocinadoEn,
-    this.cocinadoServidoEn,
+    this.guardados = const {},
     this.reparto,
     this.olla,
     this.libro = const {},
@@ -3562,9 +3562,12 @@ class EstadoCasita {
   final Receta? cocinado;
   final int? cocinadoEn;
 
-  /// Cuándo les dieron ese plato a los gatitos (milisegundos), si ya se lo
-  /// dieron. Un plato nuevo (cocinadoEn mayor) vuelve a estar listo.
-  final int? cocinadoServidoEn;
+  /// Tope de porciones guardadas de cada receta.
+  static const maxGuardados = 5;
+
+  /// Platos cocinados guardados para dar de comer después:
+  /// `{receta: porciones}`.
+  final Map<Receta, int> guardados;
 
   /// La última semana en que recibieron la caja del repartidor (el lunes,
   /// "yyyy-MM-dd"; ver [Repartidor.semana]).
@@ -3626,16 +3629,14 @@ class EstadoCasita {
     return hace >= 0 && hace < Receta.dura.inMilliseconds ? r : null;
   }
 
-  /// El plato que cocinaron y todavía no les han dado a los gatitos (vale
-  /// durante [Receta.dura]), o null si no hay o ya se lo comieron.
-  Receta? platoParaDar(DateTime ahora) {
-    final r = cocinado;
-    final en = cocinadoEn;
-    if (r == null || en == null) return null;
-    if (cocinadoServidoEn case final s? when s >= en) return null;
-    final hace = ahora.millisecondsSinceEpoch - en;
-    return hace >= 0 && hace < Receta.dura.inMilliseconds ? r : null;
-  }
+  /// Cuántas porciones guardadas hay de [receta].
+  int guardadosDe(Receta receta) => guardados[receta] ?? 0;
+
+  /// Los platos guardados que quedan, en orden del enum [Receta].
+  List<MapEntry<Receta, int>> get platosGuardados => [
+    for (final r in Receta.values)
+      if ((guardados[r] ?? 0) > 0) MapEntry(r, guardados[r]!),
+  ];
 
   /// "sopa de tomate del huerto" o "pancito con leche".
   String nombrePlato(Comida comida, DateTime ahora) =>
@@ -3751,6 +3752,34 @@ class EstadoCasita {
       for (final e in ((m as Map?) ?? const {}).entries)
         if (e.value is String) e.key as String: e.value as String,
     };
+    final guardados = <Receta, int>{
+      for (final e in ((d['guardados'] as Map?) ?? const {}).entries)
+        if (e.value is num && (e.value as num) > 0)
+          if (Receta.values.asNameMap()[e.key] case final r?)
+            r: (e.value as num).toInt(),
+    };
+    if (!d.containsKey('guardados')) {
+      final r = switch (d['cocinado']) {
+        {'receta': final String nombre} => Receta.values.asNameMap()[nombre],
+        _ => null,
+      };
+      final en = switch (d['cocinado']) {
+        {'en': final num en} => en.toInt(),
+        _ => null,
+      };
+      final servidoEn = switch (d['cocinado']) {
+        {'servidoEn': final num s} => s.toInt(),
+        _ => null,
+      };
+      final ahora = DateTime.now().millisecondsSinceEpoch;
+      if (r != null &&
+          en != null &&
+          (servidoEn == null || servidoEn < en) &&
+          ahora >= en &&
+          ahora - en < Receta.dura.inMilliseconds) {
+        guardados[r] = 1;
+      }
+    }
     return EstadoCasita(
       pescaditos: (d['pescaditos'] as num?)?.toInt() ?? 0,
       tenemos: {...((d['tenemos'] as List?) ?? const []).whereType<String>()},
@@ -3807,10 +3836,7 @@ class EstadoCasita {
         {'en': final num en} => en.toInt(),
         _ => null,
       },
-      cocinadoServidoEn: switch (d['cocinado']) {
-        {'servidoEn': final num s} => s.toInt(),
-        _ => null,
-      },
+      guardados: guardados,
       reparto: d['reparto'] as String?,
       olla: Olla.fromMap(d['cocinando']),
       pan: PanCasero.fromMap(d['pan']),

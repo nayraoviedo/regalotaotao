@@ -700,30 +700,110 @@ void main() {
       );
     });
 
-    test('lo recién cocinado se les puede dar a los gatitos una vez', () {
-      final ahora = DateTime(2026, 12, 3, 12);
+    Map<String, dynamic> cocinar(Map<String, dynamic> doc, Receta receta) {
+      final cambios = PescaditosService.alCocinar(
+        EstadoCasita.fromMap(doc),
+        receta,
+      );
+      final guardados = Map<String, dynamic>.from(
+        (doc['guardados'] as Map?) ?? const {},
+      )..addAll(Map<String, dynamic>.from(cambios['guardados'] as Map));
+      return {...doc, ...cambios, 'guardados': guardados};
+    }
+
+    test('cocinar dos recetas distintas guarda las dos porciones', () {
+      var doc = <String, dynamic>{};
+      doc = cocinar(doc, Receta.sopaTomate);
+      doc = cocinar(doc, Receta.ensalada);
+      final e = EstadoCasita.fromMap(doc);
+      expect(e.guardados, {Receta.sopaTomate: 1, Receta.ensalada: 1});
+      expect(e.platosGuardados.map((x) => x.key), [
+        Receta.sopaTomate,
+        Receta.ensalada,
+      ]);
+    });
+
+    test('cocinar la misma receta suma porciones hasta el tope', () {
+      var doc = <String, dynamic>{};
+      doc = cocinar(doc, Receta.sopaTomate);
+      doc = cocinar(doc, Receta.sopaTomate);
+      expect(EstadoCasita.fromMap(doc).guardados[Receta.sopaTomate], 2);
+      for (var i = 0; i < 10; i++) {
+        doc = cocinar(doc, Receta.sopaTomate);
+      }
+      expect(
+        EstadoCasita.fromMap(doc).guardados[Receta.sopaTomate],
+        EstadoCasita.maxGuardados,
+      );
+    });
+
+    test('dar un plato resta una porción y al final ya no queda', () {
+      var doc = <String, dynamic>{
+        'guardados': {'sopaTomate': 2, 'ensalada': 1},
+      };
+      Map<String, Object?>? dar(Receta receta) {
+        final cambios = PescaditosService.restarGuardado(
+          EstadoCasita.fromMap(doc),
+          receta,
+        );
+        if (cambios == null) return null;
+        final guardados = Map<String, dynamic>.from(doc['guardados'] as Map)
+          ..[receta.name] = (cambios['guardados'] as Map)[receta.name];
+        doc = {...doc, 'guardados': guardados};
+        return cambios;
+      }
+
+      expect(dar(Receta.sopaTomate), isNotNull);
+      expect(EstadoCasita.fromMap(doc).guardadosDe(Receta.sopaTomate), 1);
+      expect(dar(Receta.sopaTomate), isNotNull);
+      final sinSopa = EstadoCasita.fromMap(doc);
+      expect(sinSopa.guardadosDe(Receta.sopaTomate), 0);
+      expect(sinSopa.platosGuardados.map((x) => x.key), [Receta.ensalada]);
+      expect(dar(Receta.sopaTomate), isNull);
+    });
+
+    test('un cocinado viejo sin servir cuenta como guardado', () {
+      final ahora = DateTime.now();
       final en = ahora.millisecondsSinceEpoch;
       final listo = EstadoCasita.fromMap({
         'cocinado': {'receta': 'sopaTomate', 'en': en},
       });
-      expect(listo.platoParaDar(ahora), Receta.sopaTomate);
+      expect(listo.guardados, {Receta.sopaTomate: 1});
       final servido = EstadoCasita.fromMap({
         'cocinado': {'receta': 'sopaTomate', 'en': en, 'servidoEn': en + 1000},
       });
-      expect(servido.platoParaDar(ahora), isNull);
+      expect(servido.guardados, isEmpty);
       final otro = EstadoCasita.fromMap({
         'cocinado': {
           'receta': 'sopaTomate',
-          'en': en + 5000,
-          'servidoEn': en + 1000,
+          'en': en - 5000,
+          'servidoEn': en - 6000,
         },
       });
-      expect(
-        otro.platoParaDar(ahora.add(const Duration(minutes: 1))),
-        Receta.sopaTomate,
-      );
-      final viejo = ahora.add(Receta.dura + const Duration(minutes: 1));
-      expect(listo.platoParaDar(viejo), isNull);
+      expect(otro.guardados, {Receta.sopaTomate: 1});
+      final viejo = EstadoCasita.fromMap({
+        'cocinado': {
+          'receta': 'sopaTomate',
+          'en': ahora
+              .subtract(Receta.dura + const Duration(minutes: 1))
+              .millisecondsSinceEpoch,
+        },
+      });
+      expect(viejo.guardados, isEmpty);
+      // Si ya existe guardados, no se duplica el plato viejo.
+      final yaMigrado = EstadoCasita.fromMap({
+        'cocinado': {'receta': 'sopaTomate', 'en': en},
+        'guardados': {'sopaTomate': 3},
+      });
+      expect(yaMigrado.guardados, {Receta.sopaTomate: 3});
+      // Al cocinar otra receta no se pierde el plato viejo compatible.
+      final conNuevo = cocinar({
+        'cocinado': {'receta': 'sopaTomate', 'en': en},
+      }, Receta.ensalada);
+      expect(EstadoCasita.fromMap(conNuevo).guardados, {
+        Receta.sopaTomate: 1,
+        Receta.ensalada: 1,
+      });
     });
 
     test('al darles un plato cocinado comen con su plato delante', () {
@@ -1377,6 +1457,8 @@ void main() {
       List<int>? aportes,
       List<Cosa>? comidos,
       List<Cosa>? sembradas,
+      List<Receta>? platosDados,
+      bool platoDisponible = true,
       String? categoria,
       AppUser? yo,
     }) => MaterialApp(
@@ -1407,6 +1489,12 @@ void main() {
             ? null
             : (c, _) async => abiertos.add(c),
         onComer: comidos == null ? null : (c) async => comidos.add(c),
+        onDarPlato: platosDados == null
+            ? null
+            : (r) async {
+                platosDados.add(r);
+                return platoDisponible;
+              },
         onPlantar: sembradas == null
             ? null
             : (c) async {
@@ -2069,6 +2157,37 @@ void main() {
       expect(find.text('¡Qué rico bañito!'), findsOneWidget);
       await t.pump(const Duration(seconds: 6));
       expect(find.text('Bañar a los gatitos'), findsOneWidget);
+    });
+
+    testWidgets('la hoja de dar de comer muestra todos los platos guardados', (
+      t,
+    ) async {
+      final platosDados = <Receta>[];
+      var doc = <String, dynamic>{};
+      for (final r in [Receta.sopaTomate, Receta.ensalada]) {
+        final cambios = PescaditosService.alCocinar(
+          EstadoCasita.fromMap(doc),
+          r,
+        );
+        final guardados = Map<String, dynamic>.from(
+          (doc['guardados'] as Map?) ?? const {},
+        )..addAll(Map<String, dynamic>.from(cambios['guardados'] as Map));
+        doc = {...doc, ...cambios, 'guardados': guardados};
+      }
+      await t.pumpWidget(
+        pantalla(EstadoCasita.fromMap(doc), platosDados: platosDados),
+      );
+      await t.tap(find.text('Darles de comer'));
+      await t.pumpAndSettle();
+      expect(find.text(Receta.sopaTomate.nombre), findsOneWidget);
+      expect(find.text(Receta.ensalada.nombre), findsOneWidget);
+      expect(find.text('x1'), findsNWidgets(2));
+      await t.tap(find.text(Receta.sopaTomate.nombre));
+      await t.pump();
+      expect(platosDados, [Receta.sopaTomate]);
+      expect(find.text('¡Ñam! Les encantó'), findsOneWidget);
+      await t.pump(const Duration(seconds: 7));
+      expect(find.text('Darles de comer'), findsOneWidget);
     });
 
     testWidgets('darles de comer algo que compraron', (t) async {

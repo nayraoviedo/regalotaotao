@@ -84,7 +84,7 @@ class CasitaScreen extends StatelessWidget {
             compraId: compraId,
           ),
           onComer: (comida) => servicio.comer(coupleId, comida),
-          onDarPlato: () => servicio.darPlato(coupleId),
+          onDarPlato: (receta) => servicio.darPlato(coupleId, receta),
           onAbrirRegalo: (cosa, regalo) =>
               servicio.abrirRegalo(coupleId, cosa, regalo),
           onMeta: (cosa) => servicio.ponerMeta(coupleId, cosa),
@@ -250,7 +250,7 @@ class CasitaView extends StatefulWidget {
   final Future<void> Function(Cosa comida)? onComer;
 
   /// Les da a los gatitos el plato recién cocinado (false si ya no estaba).
-  final Future<bool> Function()? onDarPlato;
+  final Future<bool> Function(Receta)? onDarPlato;
 
   /// Compra algo como regalo sorpresa para la pareja.
   final Future<void> Function(
@@ -557,19 +557,19 @@ class _CasitaViewState extends State<CasitaView> {
                 ),
               ),
               const SizedBox(height: 8),
-              if (_estado.platoParaDar(_hoy) case final plato?)
+              for (final e in _estado.platosGuardados)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Image.asset(
-                    Casita.asset('plato_${plato.dibujo}'),
+                    Casita.asset('plato_${e.key.dibujo}'),
                     width: 48,
                     height: 42,
                     filterQuality: FilterQuality.none,
                     errorBuilder: (_, _, _) => const SizedBox(width: 48),
                   ),
-                  title: Text('${plato.nombre} del huerto'),
-                  subtitle: const Text('Recién cocinado'),
-                  onTap: () => Navigator.pop(context, plato),
+                  title: Text(e.key.nombre),
+                  subtitle: Text('x${e.value}'),
+                  onTap: () => Navigator.pop(context, e.key),
                 ),
               for (final c in _comidas)
                 ListTile(
@@ -616,8 +616,8 @@ class _CasitaViewState extends State<CasitaView> {
     }
   }
 
-  /// Les da el plato recién cocinado (no gasta porciones de la comida
-  /// comprada: los ingredientes ya se gastaron al cocinar).
+  /// Les da un plato guardado (no gasta porciones de la comida comprada:
+  /// los ingredientes ya se gastaron al cocinar).
   Future<void> _comerPlato(Receta plato) async {
     final dar = widget.onDarPlato;
     if (dar == null) return;
@@ -628,7 +628,7 @@ class _CasitaViewState extends State<CasitaView> {
       if (mounted) setState(() => _platoComiendo = null);
     });
     try {
-      final listo = await dar();
+      final listo = await dar(plato);
       if (!listo && mounted) {
         _finDeComer?.cancel();
         setState(() => _platoComiendo = null);
@@ -2062,7 +2062,7 @@ class _CasitaViewState extends State<CasitaView> {
             ),
           ],
           if (_estado.abierto(_cuarto) &&
-              (_comidas.isNotEmpty || _estado.platoParaDar(_hoy) != null)) ...[
+              (_comidas.isNotEmpty || _estado.platosGuardados.isNotEmpty)) ...[
             const SizedBox(height: 8),
             Center(
               child: FilledButton.tonalIcon(

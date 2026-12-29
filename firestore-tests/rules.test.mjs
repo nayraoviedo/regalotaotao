@@ -447,6 +447,10 @@ await no('A no quita el coupleId de B sin terminar la pareja', updateDoc(doc(db(
   await no('lo sembrado es un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{sembrado:'hoy'},{merge:true}));
   await ok('recogen lo del huerto a la despensa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{despensa:{tomate:3},sembrado:{tomatera:1764000000000}},{merge:true}));
   await ok('cocinan con lo de la despensa', setDoc(doc(db('B'),'couples/c1/casita/estado'),{despensa:{tomate:1},cocinado:{receta:'sopaTomate',en:1764000000000}},{merge:true}));
+  await ok('guardan una porción cocinada', setDoc(doc(db('B'),'couples/c1/casita/estado'),{guardados:{sopaTomate:1}},{merge:true}));
+  await ok('restan una porción guardada', setDoc(doc(db('B'),'couples/c1/casita/estado'),{guardados:{sopaTomate:0}},{merge:true}));
+  await no('los guardados son un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{guardados:'mucho'},{merge:true}));
+  await ok('vuelven a guardar una porción', setDoc(doc(db('B'),'couples/c1/casita/estado'),{guardados:{sopaTomate:1}},{merge:true}));
   await no('la despensa es un mapa', setDoc(doc(db('A'),'couples/c1/casita/estado'),{despensa:'mucho'},{merge:true}));
   {
     const hay = (await getDoc(doc(db('B'),'couples/c1/casita/estado'))).data().pescaditos;
